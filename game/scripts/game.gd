@@ -219,7 +219,7 @@ func _draw_menu() -> void:
 		var near := mini(_selected, _songs.size() - 1)
 		var first := clampi(near - rows / 2, 0, maxi(_songs.size() - rows, 0))
 		for index in range(first, mini(first + rows, _songs.size())):
-			lines.append(("> %s <" if index == _selected else "%s") % _songs[index].name)
+			lines.append(("> %s <" if index == _selected else "%s") % _songs[index].title)
 	lines.append_array(["", "> Quit <" if _selected == _songs.size() else "Quit"])
 	_menu.text = "\n".join(lines)
 
@@ -302,12 +302,12 @@ func _start_song() -> void:
 	var chart := Chart.read(path)
 	if stream == null or chart.is_empty():
 		_show_menu()
-		_menu.text = "Could not load %s\n\nPress Enter" % song.name
+		_menu.text = "Could not load %s\n\nPress Enter" % song.title
 		return
 	_judge = Judge.new(chart.events)
 	_judge.watched = _by_camera
 	_judge.late_s = LATE_S if _by_camera else 0.0
-	_begin_track("%s   %s" % [song.name, difficulty], stream)
+	_begin_track("%s   %s" % [song.title, difficulty], stream)
 	_show_score()
 
 
@@ -495,7 +495,7 @@ func _end_song(complete: bool) -> void:
 	_set_state("break")
 	_break_left = BREAK_S
 	_message.text = "%d perfect, %d good, %d missed\n\nNext: %s" % [
-		_judge.counts.Perfect, _judge.counts.Good, _judge.counts.Miss, _songs[_selected + 1].name]
+		_judge.counts.Perfect, _judge.counts.Good, _judge.counts.Miss, _songs[_selected + 1].title]
 
 
 ## Enough for today: show what was played.
@@ -515,7 +515,7 @@ func _stop() -> void:
 func _keep_result() -> void:
 	var counts := _judge.counts
 	if counts.Perfect + counts.Good + counts.Miss > 0:
-		_results.append({"name": _songs[_selected].name, "counts": counts.duplicate(), "moves": _judge.by_move()})
+		_results.append({"name": _songs[_selected].title, "counts": counts.duplicate(), "moves": _judge.by_move()})
 
 
 func _show_results() -> void:

@@ -40,10 +40,20 @@ static func read(path: String) -> Dictionary:
 	return {"song": song_path(data.song), "events": events}
 
 
+## {chart name: title to show}, from an optional file edited by hand.
+static func _titles(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	return data if data is Dictionary else {}
+
+
 ## Songs that have both a chart and a sound file: the mix first, in order, then the others.
-## Each is {"name", "song", "in_mix", "charts": {difficulty: chart path}}.
+## Each is {"name", "title", "song", "in_mix", "charts": {difficulty: chart path}}.
+## "name" is the chart files' and sets the order; "title" is what the player sees.
 static func library(folder: String) -> Array[Dictionary]:
 	var songs := {}
+	var titles := _titles(folder.path_join("titles.json"))
 	for file in DirAccess.get_files_at(folder):
 		var difficulty := file.get_basename().get_extension()
 		if file.get_extension() != "json" or difficulty not in DIFFICULTIES:
@@ -54,7 +64,7 @@ static func library(folder: String) -> Array[Dictionary]:
 		var title := file.get_basename().get_basename()
 		if not songs.has(title):
 			var in_mix: bool = chart.song.get_base_dir().ends_with(MIX_FOLDER)
-			songs[title] = {"name": title, "song": chart.song, "in_mix": in_mix, "charts": {}}
+			songs[title] = {"name": title, "title": str(titles.get(title, title)), "song": chart.song, "in_mix": in_mix, "charts": {}}
 		songs[title].charts[difficulty] = folder.path_join(file)
 	var found: Array[Dictionary] = []
 	found.assign(songs.values())

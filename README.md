@@ -66,7 +66,7 @@ The game's music is `assets/warmup_music.mp3`, cut into 13 songs. Audio is not c
 (cd analyze && uv run python split_mix.py ../assets/warmup_music.mp3 --at 3:14.6 5:55.55 9:53.9 13:23.65 15:54.6 17:55.55 21:14.2 24:58.1 27:32.45 30:23.3 34:33.65 37:57.15 --out ../assets/songs --name warmup)
 ```
 
-The charts `charts/warmup-01` to `warmup-13` belong to these songs.
+The charts `charts/warmup-01` to `warmup-13` belong to these songs. The names shown in the game are in `charts/titles.json`: change them there.
 
 ## Make a chart
 
