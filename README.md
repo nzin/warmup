@@ -1,10 +1,10 @@
 # Warmup
 
-A camera-driven rhythm fitness game. See [PLAN.md](PLAN.md). Current state: you play the charts in front of the camera (milestone 4), so far tested with a fake figure and a scripted player only.
+A camera-driven rhythm fitness game. See [PLAN.md](PLAN.md). Current state: all five milestones are built. Playing with your body, hands-free, has so far been tested with a fake figure and a scripted player only.
 
 ## Setup
 
-Needs Godot 4.8 and `uv`, on macOS.
+Needs Godot 4.8 and `uv`, on macOS. From the repository root, `make setup` runs the two commands below, and `make` runs it for you the first time.
 
 ```bash
 cd tracker && uv sync
@@ -21,14 +21,26 @@ Run the second command from the repository root.
 After cutting [the music](#the-music), from the repository root:
 
 ```bash
-open -n -a Godot --args --path "$PWD/game"
+make
 ```
 
-Allow camera access when macOS asks. Pick a song with Up and Down, a difficulty with Left and Right, and press Enter. Then step back until your shoulders and hips show, with room below your hips to squat, and hold still for 3 s. The music starts by itself.
+`make keyboard` plays without the camera, `make tracker` shows the tracker screen, and `make help` lists the other targets.
+
+The game opens in full screen. Allow camera access when macOS asks. Step back until your shoulders and hips show, with room below your hips to squat. A small figure at the top right shows what the camera sees.
+
+| In the song list | Raise | Key |
+|---|---|---|
+| Play the selected song, or quit | both hands | Enter |
+| Select the next song, then "Quit" | your right hand | Up, Down |
+| Change the difficulty | your left hand | Left, Right |
+
+Hold a hand up for a second, and lower it before the next choice. A yellow bar at the bottom fills as you hold. After you choose a song, lower your arms and hold still for 3 s: the music starts by itself. The difficulty you pick is remembered.
 
 Jump or squat as each shape reaches the line, and stand still while a "still" bar crosses it. Perfect is within 150 ms, good within 350 ms; the verdict shows about a second later, because a jump is only sure once you land. A "still" bar is scored by how much of it you spent still. If you leave the picture, the music waits for you. The songs of the mix follow one another.
 
-Space pauses, N skips to the next song, Escape goes back. K switches to the keyboard: Up for a jump, Down for a squat, nothing for "still". `-- --keyboard` leaves the camera off altogether.
+**To stop,** hold both hands up for 3 s during a song. The results show each song played, how many moves were perfect, good and missed, and the share of jumps, squats and "still" bars you hit. They also come up after the last song of the mix. Raise both hands to get back to the song list.
+
+On the keyboard, Space pauses, N skips to the next song, and Escape goes back to the list without results. K switches to playing with keys: Up for a jump, Down for a squat, nothing for "still". `-- --keyboard` leaves the camera off altogether. Cmd+Q quits from any screen, and `--windowed` before `--` opens a window instead of the full screen.
 
 ### Timing test
 
@@ -91,6 +103,8 @@ cd tracker && uv run python evaluate.py recordings/*.jsonl
 ```
 
 ## Tests
+
+`make test` runs all of these. Close the game first.
 
 ```bash
 (cd tracker && uv run python -m unittest discover -s tests)

@@ -4,6 +4,8 @@ extends SceneTree
 const Chart := preload("res://scripts/chart.gd")
 const Judge := preload("res://scripts/judge.gd")
 const TimingTest := preload("res://scripts/timing_test.gd")
+const HandHold := preload("res://scripts/hand_hold.gd")
+const ResultsView := preload("res://scripts/results_view.gd")
 
 var _failures := 0
 var _checks := 0
@@ -11,7 +13,7 @@ var _checks := 0
 
 func _init() -> void:
 	for test: Callable in [_hits_and_misses, _still, _waits_for_the_camera, _watched_holds,
-			_timing_test, _reads_a_chart, _rejects_bad_charts]:
+			_timing_test, _hand_holds, _results, _reads_a_chart, _rejects_bad_charts]:
 		test.call()
 	print("%d checks, %d failed" % [_checks, _failures])
 	quit(1 if _failures else 0)
@@ -85,6 +87,43 @@ func _timing_test() -> void:
 	_check(not TimingTest.measure(jumps).has("offset_s"), "four jumps are not enough")
 	var stream := TimingTest.click_track()
 	_check(is_equal_approx(stream.get_length(), TimingTest.click_time(TimingTest.CLICKS - 1) + 2.0), "click track")
+
+
+## Feeds the same hands for some seconds, in tenths; returns what was chosen.
+func _held(hold: HandHold, raised: String, seconds: float) -> Array[String]:
+	var chosen: Array[String] = []
+	for step in roundi(seconds * 10):
+		var result := hold.feed(raised, 0.1, 1.0)
+		if result != "":
+			chosen.append(result)
+	return chosen
+
+
+func _hand_holds() -> void:
+	var hold := HandHold.new()
+	_check(_held(hold, "both", 3.0).is_empty(), "hands already up count only after coming down")
+	_held(hold, "none", 0.5)
+	_check(_held(hold, "both", 0.8).is_empty(), "not before the time is up")
+	_check(_held(hold, "both", 3.0) == ["both"], "then once")
+	_held(hold, "none", 0.5)
+	_held(hold, "right", 0.6)
+	_held(hold, "none", 0.1)
+	_check(_held(hold, "right", 0.5) == ["right"], "a flicker does not start again")
+	_held(hold, "none", 0.5)
+	_held(hold, "left", 0.6)
+	_check(_held(hold, "both", 1.0).is_empty(), "the second hand starts the count again")
+	_check(_held(hold, "both", 0.5) == ["both"], "for both hands")
+
+
+func _results() -> void:
+	var judge := _judge_of([[10.0, "jump"], [12.0, "squat"], [14.0, "still", 2.0], [20.0, "jump"]])
+	judge.press("jump", 10.0)
+	judge.update(17.0)
+	var moves := judge.by_move()
+	_check(moves.jump == {"hit": 1, "of": 1}, "moves not yet judged are left out")
+	_check(moves.squat == {"hit": 0, "of": 1} and moves.still == {"hit": 1, "of": 1}, "by move")
+	var results: Array[Dictionary] = [{"moves": moves}, {"moves": moves}]
+	_check(ResultsView.summary(results) == "Hit 67%     Jumps 2/2     Squats 0/2     Still 2/2", "summary")
 
 
 func _write(text: String) -> String:

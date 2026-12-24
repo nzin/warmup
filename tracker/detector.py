@@ -1,6 +1,7 @@
 """Turns tracked body points into moves. Pure logic: no camera and no clock of its own.
 
-Only shoulders and hips decide moves, because feet do not fit in the frame.
+Only shoulders and hips decide moves, because feet do not fit in the frame. Raised hands,
+which work the menus, are read from the arms.
 Heights are measured from the calibrated standing position, in torso lengths, up positive.
 """
 
@@ -10,6 +11,8 @@ from dataclasses import dataclass
 from statistics import median
 
 POINT_COUNT = 33
+NOSE = 0
+ARM_CHAINS = (("left", 11, 13, 15), ("right", 12, 14, 16))  # shoulder, elbow, wrist
 SHOULDERS = (11, 12)
 ARMS = (13, 14, 15, 16)
 HIPS = (23, 24)
@@ -65,6 +68,26 @@ def _visible(point):
     return visibility >= MIN_VISIBILITY and 0.0 <= x <= 1.0 and 0.0 <= y <= 1.0
 
 
+def raised_hands(points):
+    """The player's raised hands: "left", "right", "both" or "none".
+
+    A hand is up when its wrist is above the nose, or its elbow above the shoulder, which
+    still shows when the hand is out of the top of the picture.
+    """
+    if len(points) != POINT_COUNT:
+        return "none"
+
+    def above(point, other):
+        return min(point[2], other[2]) >= MIN_VISIBILITY and point[1] < other[1]
+
+    up = [
+        side
+        for side, shoulder, elbow, wrist in ARM_CHAINS
+        if above(points[wrist], points[NOSE]) or above(points[elbow], points[shoulder])
+    ]
+    return "both" if len(up) == 2 else up[0] if up else "none"
+
+
 def measure(points, aspect):
     """Middle of the shoulders and hips, in image heights. None if any is out of view."""
     if len(points) != POINT_COUNT or not all(_visible(points[i]) for i in SHOULDERS + HIPS):
@@ -97,6 +120,7 @@ class Detector:
     def __init__(self, settings=Settings()):
         self.settings = settings
         self.framing = "no_one"
+        self.raised = "none"
         self._reset()
 
     def _reset(self):
@@ -129,6 +153,7 @@ class Detector:
     def update(self, t, points, aspect):
         """Feed one frame captured at time t. Returns the moves confirmed by it."""
         self.framing = framing(points, aspect, self.settings.room_below_hips)
+        self.raised = raised_hands(points)
         body = measure(points, aspect)
         if body is None:
             self._lose_sight(t)
@@ -163,7 +188,7 @@ class Detector:
             self._reset()
 
     def _calibrate(self, t, body):
-        if self.framing != "ok":
+        if self.framing != "ok" or self.raised != "none":  # arms lift the shoulders
             self.phase, self.progress = "framing", 0.0
             self._samples.clear()
             return
@@ -262,5 +287,6 @@ class Detector:
         """Follow a player who drifts, but only while quiet and near standing height."""
         s = self.settings
         quiet = self.motion < s.still_speed and self._jump_t is None and not self._squatting
+        quiet = quiet and self.raised == "none"
         if quiet and all(abs(height) < s.adapt_range for height in self._heights(body)):
             self.baseline = _blend(self.baseline, body, 1 - math.exp(-dt / s.adapt_s))

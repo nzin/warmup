@@ -106,6 +106,8 @@ Audio files are never committed. The game loads it from its path with `AudioStre
 
 **Milestone 4, 2026-12-24:** built. Choosing a song recalibrates, moves are back-dated by their age and by the offset from a jump-on-the-click test, and "still" is scored by the share of the hold spent still (80 % perfect, 60 % good, after half a second to settle). The music pauses while the player is out of view. Tested with a scripted player and with the tracker's fake figure. Still to do: play a full song with the body.
 
+**Milestone 5, 2026-12-24:** built. The game opens in full screen. Raised hands work the menus: both to choose, right for the next song, left for the difficulty, both held 3 s to stop a session, and "Quit" is the last entry of the song list. A results screen lists the songs played with totals. A hand is up when the wrist is above the nose or the elbow above the shoulder; replaying the milestone 1 recording, only the "raise both arms" calls triggered it, and move scores did not change. Still to do: a hands-free run by a person.
+
 Milestones 0 and 1 carry the most risk, so they come first. Milestones 2 and 3 do not depend on them.
 
 ## Milestone 1: move detection

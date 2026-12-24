@@ -9,6 +9,8 @@ const TrackerLink := preload("res://scripts/tracker_link.gd")
 var phase := "framing"  # the tracker's: "framing", "calibrating" or "ready"
 var problem := ""  # why the camera cannot be used, or ""
 var guidance := "Starting the camera..."
+var raised := "none"  # hands up: "left", "right", "both" or "none"
+var seeing := false  # pictures are arriving
 
 var _link := TrackerLink.new()
 var _recalibrating := false
@@ -44,6 +46,8 @@ static func advice(pose: Dictionary) -> String:
 		return "No one in view"
 	if pose.phase == "ready":
 		return "Ready" if pose.visible else "I cannot see your hips"
+	if pose.get("raised", "none") != "none":
+		return "Lower your arms"
 	match pose.framing:
 		"out_of_view":
 			return "Step back until your hips show"
@@ -62,9 +66,13 @@ func _fail(why: String) -> void:
 		problem = why
 		guidance = why
 		phase = "framing"
+		raised = "none"
+		seeing = false
 
 
 func _on_pose(pose: Dictionary) -> void:
+	seeing = true
+	raised = pose.get("raised", "none")
 	if _recalibrating and pose.phase == "ready":  # sent before the request arrived
 		if Time.get_ticks_msec() - _asked_at > 1000:
 			_ask()

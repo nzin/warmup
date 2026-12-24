@@ -68,6 +68,16 @@ func update(t: float) -> Array[String]:
 	return settled
 
 
+## For each kind of move, how many of those judged so far were hit.
+func by_move() -> Dictionary:
+	var found := {"jump": {"hit": 0, "of": 0}, "squat": {"hit": 0, "of": 0}, "still": {"hit": 0, "of": 0}}
+	for event in events:
+		if event.verdict != "":
+			found[event.move].of += 1
+			found[event.move].hit += int(event.verdict != "Miss")
+	return found
+
+
 ## The verdict for a hold that has run to its end.
 func _held(event: Dictionary) -> String:
 	if not watched:

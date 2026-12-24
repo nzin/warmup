@@ -19,6 +19,8 @@ var _checks := 0
 # What the stand-in tracker does.
 var _phase := "ready"
 var _calm := true
+var _raised := "none"
+var _quits := 0
 var _calibrations := 0
 var _plan: Array[Dictionary] = []  # moves to make: {"t": song time, "move"}
 var _settings := OS.get_temp_dir().path_join("warmup-camera-test.cfg")
@@ -27,6 +29,7 @@ var _settings := OS.get_temp_dir().path_join("warmup-camera-test.cfg")
 func _init() -> void:
 	DirAccess.remove_absolute(_settings)
 	_game.launch_tracker = false
+	_game.on_quit = func() -> void: _quits += 1
 	_game.settings_path = _settings
 	_udp.set_dest_address("127.0.0.1", TrackerLink.PORT)
 	root.add_child.call_deferred(_game)
@@ -46,7 +49,7 @@ func _process(_delta: float) -> bool:
 			_phase = "calibrating"
 			create_timer(0.5).timeout.connect(func() -> void: _phase = "ready")
 	_send({"type": "pose", "age_ms": 40, "found": true, "visible": true, "framing": "ok",
-		"phase": _phase, "progress": 0.5, "calm": _calm and _phase == "ready", "still": _calm,
+		"phase": _phase, "progress": 0.5, "raised": _raised, "calm": _calm and _phase == "ready", "still": _calm,
 		"aspect": 1.78, "points": []})
 	if _game._state == "play" and not _game._clock.is_paused():
 		var t: float = _game._clock.time()
@@ -82,6 +85,15 @@ func _until(done: Callable, limit_s: float) -> bool:
 	while not done.call() and Time.get_ticks_msec() < end:
 		await process_frame
 	return done.call()
+
+
+## Holds hands up for a moment, then puts them down.
+func _raise(hands: String, seconds: float = Game.HOLD_S + 0.3) -> void:
+	await _wait(0.4)
+	_raised = hands
+	await _wait(seconds)
+	_raised = "none"
+	await _wait(0.4)
 
 
 func _run() -> void:
@@ -132,7 +144,48 @@ func _run() -> void:
 	_check(not _game._by_camera and not _game._judge.watched, "k: keyboard from here on")
 	await _tap(KEY_ESCAPE)
 	_check(_game._state == "menu", "escape: menu")
+
+	await _hands_only()
 	_end()
+
+
+## From the menu and back again without a key.
+func _hands_only() -> void:
+	var quit_row: int = _game._songs.size()
+	_game._selected = 0
+	await _raise("right")
+	_check(_game._selected == 1, "right hand: next song")
+	await _raise("right", 3.0)
+	_check(_game._selected == 2, "once per raise")
+	var level: int = _game._difficulty
+	await _raise("left")
+	_check(_game._difficulty == (level + 1) % 3, "left hand: next difficulty")
+	var config := ConfigFile.new()
+	config.load(_settings)
+	_check(config.get_value("game", "difficulty", -1) == _game._difficulty, "which is remembered")
+
+	await _raise("both", 0.5)
+	_check(_game._state == "menu", "hands up briefly: nothing")
+	await _raise("both")
+	_check(await _until(func() -> bool: return _game._state == "play", 5.0), "both hands: play")
+
+	# Hold still through the first move, then stop with both hands.
+	var first: Dictionary = _game._judge.events[0]
+	await _until(func() -> bool: return first.verdict != "", first.t + first.dur + 5.0)
+	await _raise("right", 4.0)
+	_check(_game._state == "play", "one hand does not stop a song")
+	await _raise("both", 1.5)
+	_check(_game._state == "play", "nor both hands for a moment")
+	await _raise("both", Game.STOP_HOLD_S + 0.5)
+	_check(_game._state == "done" and _game._results.size() == 1, "both hands held: results")
+	await _raise("both")
+	_check(_game._state == "menu", "both hands again: menu")
+
+	while _game._selected != quit_row:
+		await _raise("right")
+	_check(_quits == 0, "Quit is only selected")
+	await _raise("both")
+	_check(_quits == 1, "both hands on Quit: quit")
 
 
 func _end() -> void:

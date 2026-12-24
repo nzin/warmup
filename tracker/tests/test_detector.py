@@ -7,7 +7,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import synthetic
-from detector import Detector, framing
+from detector import Detector, framing, raised_hands
 
 ASPECT = synthetic.ASPECT
 TORSO = 0.22  # of the fake figure, in image heights
@@ -102,6 +102,36 @@ class CalibrationTest(unittest.TestCase):
         player.hold(4.0)
         player.hold(4.0, [])
         self.assertIsNone(player.detector.baseline)
+
+
+def arms_up(*wrists, hidden=()):
+    """The standing figure with the arms of these wrist points raised."""
+    points = posed()
+    for wrist in wrists:
+        x = points[wrist][0]
+        points[wrist - 2] = (x, 0.22, 1.0)  # elbow
+        points[wrist] = (x, -0.05 if wrist in hidden else 0.12, 0.2 if wrist in hidden else 1.0)
+    return points
+
+
+class HandsTest(unittest.TestCase):
+    def test_which_hands(self):
+        self.assertEqual(raised_hands(posed()), "none")
+        self.assertEqual(raised_hands(arms_up(15)), "left")
+        self.assertEqual(raised_hands(arms_up(16)), "right")
+        self.assertEqual(raised_hands(arms_up(15, 16)), "both")
+        self.assertEqual(raised_hands([]), "none")
+
+    def test_hands_out_of_the_picture(self):
+        self.assertEqual(raised_hands(arms_up(15, 16, hidden=(15, 16))), "both")
+
+    def test_no_calibration_with_arms_up(self):
+        player = Player()
+        player.hold(5.0, arms_up(15, 16))
+        self.assertEqual(player.detector.raised, "both")
+        self.assertIsNone(player.detector.baseline)
+        player.hold(4.0)
+        self.assertEqual(player.detector.phase, "ready")
 
 
 class MoveTest(unittest.TestCase):

@@ -8,11 +8,14 @@ const Game := preload("res://scripts/game.gd")
 var _game := Game.new()
 var _failures := 0
 var _checks := 0
+var _quits := 0
 
 
 func _init() -> void:
 	_game.use_camera = false
 	_game.settings_path = OS.get_temp_dir().path_join("warmup-test-settings.cfg")
+	DirAccess.remove_absolute(_game.settings_path)
+	_game.on_quit = func() -> void: _quits += 1
 	root.add_child.call_deferred(_game)
 	_run.call_deferred()
 
@@ -81,6 +84,31 @@ func _run() -> void:
 
 	await _tap(KEY_ESCAPE)
 	_check(_game._state == "menu", "escape: back to the menu")
+
+	# The last song of the mix, skipped after one hit, ends in the results.
+	var last: int = 0
+	while last + 1 < _game._songs.size() and _game._songs[last + 1].in_mix:
+		last += 1
+	_game._selected = last
+	await _tap(KEY_ENTER)
+	for event: Dictionary in _game._judge.events:
+		if event.move != "still":
+			due = event
+			break
+	while _game._clock.time() < due.t:
+		await process_frame
+	await _tap(KEY_UP if due.move == "jump" else KEY_DOWN)
+	await _tap(KEY_N)
+	_check(_game._state == "done" and _game._results_view.visible, "after the last song: results")
+	_check(_game._results.size() == 1 and _game._results[0].counts.Perfect >= 1, "with what was played")
+	await _tap(KEY_ENTER)
+	_check(_game._state == "menu", "enter: back to the menu")
+
+	_game._selected = 0
+	await _tap(KEY_UP)
+	_check(_game._selected == _game._songs.size(), "up from the first song: Quit")
+	await _tap(KEY_ENTER)
+	_check(_quits == 1, "enter on Quit quits")
 	_end()
 
 
