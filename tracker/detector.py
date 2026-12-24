@@ -104,7 +104,8 @@ class Detector:
         self.progress = 0.0
         self.baseline = None
         self.motion = 0.0
-        self.still = False
+        self.calm = False  # standing and not moving, right now
+        self.still = False  # calm for a while
         self._samples = []
         self._smooth = None
         self._last_t = None
@@ -120,6 +121,10 @@ class Detector:
         self._squat_t = None  # squat not yet confirmed
         self._squatting = False
         self._landed_t = -math.inf
+
+    def recalibrate(self):
+        """Forget where the player stood: the next quiet seconds set it again."""
+        self._reset()
 
     def update(self, t, points, aspect):
         """Feed one frame captured at time t. Returns the moves confirmed by it."""
@@ -150,7 +155,7 @@ class Detector:
         self._clear_moves()
         self._history.clear()
         self._smooth = self._last_t = self._still_since = None
-        self.still = False
+        self.calm = self.still = False
         if self.baseline is None:
             self.phase, self.progress = "framing", 0.0
             self._samples.clear()
@@ -246,7 +251,8 @@ class Detector:
     def _judge_stillness(self, t, body):
         s = self.settings
         standing = all(abs(height) < s.still_band for height in self._heights(body))
-        if not (standing and self.motion < s.still_speed):
+        self.calm = standing and self.motion < s.still_speed
+        if not self.calm:
             self._still_since = None
         elif self._still_since is None:
             self._still_since = t

@@ -9,6 +9,7 @@ const PORT := 9870
 
 var _udp := PacketPeerUDP.new()
 var _pid := -1
+var _tracker_port := 0  # known once the tracker has spoken
 
 
 func listen() -> Error:
@@ -33,6 +34,12 @@ func launch(extra_args: PackedStringArray) -> Error:
 	return OK if _pid > 0 else FAILED
 
 
+func send(command: Dictionary) -> void:
+	if _tracker_port > 0:
+		_udp.set_dest_address("127.0.0.1", _tracker_port)
+		_udp.put_packet(JSON.stringify(command).to_utf8_buffer())
+
+
 ## True when a tracker was started here and has since exited.
 func has_stopped() -> bool:
 	return _pid > 0 and not OS.is_process_running(_pid)
@@ -41,6 +48,7 @@ func has_stopped() -> bool:
 func _process(_delta: float) -> void:
 	while _udp.get_available_packet_count() > 0:
 		var message: Variant = JSON.parse_string(_udp.get_packet().get_string_from_utf8())
+		_tracker_port = _udp.get_packet_port()
 		if not message is Dictionary:
 			continue
 		match message.get("type"):

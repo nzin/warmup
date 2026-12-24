@@ -9,7 +9,7 @@ A song plays, a track scrolls toward a hit line (as in Guitar Hero) with three s
 | Hardware | Apple M2, macOS 27.3 |
 | Engine | Godot 4.8 stable, with camera entitlement and usage description |
 | Tools | `uv`, Python 3.12 (no `ffmpeg`) |
-| Test song | MP3, 320 kb/s, 4:49 |
+| Music | `assets/warmup_music.mp3`, a 41 min warm-up mix, cut into 13 songs in `assets/songs/` (git-ignored) |
 
 ## Architecture
 
@@ -34,7 +34,7 @@ warmup/
   models/    pose model file (git-ignored)
 ```
 
-The MP3 stays where it is and is never committed. The game loads it from its path with `AudioStreamMP3.load_from_file`.
+Audio files are never committed. The game loads it from its path with `AudioStreamMP3.load_from_file`.
 
 ## 1. Tracker
 
@@ -99,6 +99,12 @@ The MP3 stays where it is and is never committed. The game loads it from its pat
 | 5 | Polish: difficulty, raise both hands to start, results, README | Playable without touching the keyboard after launch |
 
 **Milestone 0, 2026-12-24:** done. Started from Godot, the real camera gave 30 poses per second at about 16 ms processing time each. Feet do not fit in the frame, so detection uses shoulders and hips.
+
+**Milestone 2, 2026-12-24:** done. On the test song `beat_this` found 569 beats at 120 per minute, and clicks added at them sounded on the beat from start to end. It marked half bars as bars in the intro and two breaks, so `analyze/` joins those in pairs. Bar starts were not checked by ear.
+
+**Milestone 3, 2026-12-24:** built. All 13 songs of the mix decode in Godot exactly 12 ms later than in the chart generator, which the game subtracts. Muted autoplay of one minute kept the song clock within 7 ms of the computer's. Whether notes cross the line on the beat still has to be judged by eye and ear.
+
+**Milestone 4, 2026-12-24:** built. Choosing a song recalibrates, moves are back-dated by their age and by the offset from a jump-on-the-click test, and "still" is scored by the share of the hold spent still (80 % perfect, 60 % good, after half a second to settle). The music pauses while the player is out of view. Tested with a scripted player and with the tracker's fake figure. Still to do: play a full song with the body.
 
 Milestones 0 and 1 carry the most risk, so they come first. Milestones 2 and 3 do not depend on them.
 

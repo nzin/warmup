@@ -54,6 +54,7 @@ def main():
     sys.stdout.reconfigure(line_buffering=True)
 
     link = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    link.bind(("127.0.0.1", 0))  # the game answers here: this machine only
 
     def send(message):
         data = json.dumps(message, separators=(",", ":")).encode()
@@ -61,6 +62,18 @@ def main():
             link.sendto(data, ("127.0.0.1", args.port))
         except OSError as error:
             print("send failed:", error)
+
+    def commands():
+        """What the game has asked for since the last frame."""
+        while True:
+            try:
+                data = link.recv(1024, socket.MSG_DONTWAIT)
+            except OSError:
+                return
+            try:
+                yield json.loads(data).get("type")
+            except (ValueError, AttributeError):
+                print("ignored a message:", data[:80])
 
     def keep_running():
         return parent_alive(args.parent_pid)
@@ -93,6 +106,8 @@ def main():
         for seq, (points, aspect, captured_at) in enumerate(source):
             if not keep_running():
                 break
+            if "calibrate" in list(commands()):
+                detector.recalibrate()
             moves = detector.update(captured_at, points, aspect)
             now = time.monotonic()
             send(pose_message(seq, points, aspect, captured_at, now, detector))

@@ -16,6 +16,7 @@ def pose_message(seq, points, aspect, captured_at, now, detector):
         "phase": detector.phase,
         "progress": round(detector.progress, 2),
         "motion": round(detector.motion, 3) if math.isfinite(detector.motion) else None,
+        "calm": detector.calm,
         "still": detector.still,
         "aspect": round(aspect, 4),
         "points": [[round(x, 4), round(y, 4), round(v, 2)] for x, y, v in points],

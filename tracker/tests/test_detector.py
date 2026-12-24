@@ -193,6 +193,17 @@ class MoveTest(unittest.TestCase):
             self.player.show(points)
         self.assertFalse(self.player.detector.still)
 
+    def test_calm_at_once_and_not_while_moving(self):
+        self.assertTrue(self.player.detector.calm)
+        self.player.glide(0.5, 0.0, -0.6)
+        self.assertFalse(self.player.detector.calm)
+
+    def test_recalibrate_starts_over(self):
+        self.player.detector.recalibrate()
+        self.player.show(posed())
+        self.assertEqual(self.player.detector.phase, "calibrating")
+        self.assertFalse(self.player.detector.calm)
+
     def test_follows_a_player_who_drifts(self):
         self.player.hold(8.0, body(0.12))
         self.assertAlmostEqual(self.player.detector.baseline.hip_y, 0.52 - 0.12 * TORSO, places=2)
