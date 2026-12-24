@@ -1,0 +1,170 @@
+# Warmup: camera-driven rhythm fitness game
+
+A song plays, a track scrolls toward a hit line (as in Guitar Hero) with three symbols, **jump**, **squat** and **stand still**, and the laptop camera checks that you do them in time.
+
+## Starting point
+
+| Item | Found on this Mac |
+|---|---|
+| Hardware | Apple M2, macOS 27.3 |
+| Engine | Godot 4.8 stable, with camera entitlement and usage description |
+| Tools | `uv`, Python 3.12 (no `ffmpeg`) |
+| Test song | MP3, 320 kb/s, 4:49 |
+
+## Architecture
+
+```
+song.mp3 ──> analyze (Python, run once per song) ──> chart.json ──┐
+                                                                 v
+webcam ──> tracker (Python + MediaPipe) ── UDP on 127.0.0.1 ──> game (Godot 4.8)
+```
+
+Three parts, each testable alone.
+
+**Why pose tracking runs in Python, not inside Godot.** MediaPipe ships a ready wheel for Apple Silicon, and detection logic is quick to tune and unit-test there. The Godot plugin for MediaPipe (GDMP) was considered: the newest asset library release found targets Godot 4.4, and its macOS pose support is unconfirmed. It can be revisited if a single self-contained app matters later.
+
+## Layout
+
+```
+warmup/
+  tracker/   camera capture, pose model, move detection, tests
+  analyze/   MP3 -> chart.json
+  game/      Godot project
+  charts/    generated, hand-editable
+  models/    pose model file (git-ignored)
+```
+
+The MP3 stays where it is and is never committed. The game loads it from its path with `AudioStreamMP3.load_from_file`.
+
+## 1. Tracker
+
+- MediaPipe **Pose Landmarker** (Tasks API), 33 body points, about 30 fps. Start with the `full` model and drop to `lite` if it lags.
+- **Calibration:** stand still for 3 s. Record shoulder height, hip height and torso length. All thresholds are in torso lengths, so they do not depend on your height or distance.
+- **Feet are not used.** They do not fit in the frame here, so moves are read from the shoulders and hips. Details are under [Milestone 1](#milestone-1-move-detection).
+
+| Move | Rule (starting values, to tune) |
+|---|---|
+| Jump | Shoulders **and** hips rise more than 0.2 quickly, then come back within 0.8 s |
+| Squat | Hips drop more than 0.2 and shoulders more than 0.25 |
+| Still | Standing height, and shoulders, arms and hips barely move |
+
+- Smooth the points, and require a return to standing before the same move can fire again.
+- Report "not visible" when shoulders or hips are out of frame, instead of guessing.
+- Messages to the game, as JSON:
+
+```json
+{"type": "pose", "age_ms": 45, "visible": true, "motion": 0.02, "points": []}
+{"type": "move", "move": "jump", "age_ms": 52}
+```
+
+`age_ms` is the time since the frame was captured, so the game can back-date a move without synchronising clocks.
+
+## 2. Chart generator
+
+- Find beats and bar starts with `beat_this` (PyTorch). Fallback: `librosa`, which finds beats but not bar starts.
+- Estimate song sections from loudness, then assign moves by rule:
+  - first 30 s: stand still and slow squats;
+  - quiet parts: a squat every 2 bars;
+  - loud parts: jumps every 1 or 2 bars;
+  - "stand still" as a held note, used for recovery;
+  - at most 4 jumps in a row, and at least 2 beats between moves.
+- Difficulty (easy, medium, hard) changes the spacing. A fixed random seed gives the same chart every time.
+
+```json
+{"song": "...", "offset_s": 0.0, "events": [
+  {"t": 32.10, "move": "squat"},
+  {"t": 36.10, "move": "still", "dur": 4.0}
+]}
+```
+
+## 3. Game (Godot 4.8)
+
+- **Track:** one lane, since moves come one at a time. Large icons (up arrow, down arrow, pause bar), readable from 3 m.
+- **Sync:** note positions come from the audio clock, never from frame deltas or tweens: `get_playback_position() + AudioServer.get_time_since_last_mix() - AudioServer.get_output_latency()`.
+- **Scoring:** Perfect within ±150 ms, Good within ±350 ms, otherwise Miss. "Still" is scored by the share of the hold spent still. A jump is timed when the rise passes its threshold, a squat when it passes the depth threshold. Both moves are confirmed late (a jump on landing, a squat after 0.6 s), so the game waits 1 s past the window before calling a miss.
+- **Screens:** song choice, framing and calibration, play, results.
+- **Feedback:** a stick figure drawn from the tracked points, so no video is streamed.
+- **Latency setting:** a short "jump on the click" test sets an offset for camera and speaker delay.
+- The game starts the tracker (`OS.create_process`) and stops it on exit.
+
+## Milestones
+
+| # | Deliverable | Done when |
+|---|---|---|
+| 0 | Camera and pose spike, also launched from Godot | Stick figure at 25 fps or more, camera permission works |
+| 1 | Move detection from shoulders and hips, with recorded sessions replayed in tests | See [Milestone 1](#milestone-1-move-detection) |
+| 2 | Chart generator | Clicks added at the detected beats sound on the beat for the whole test song |
+| 3 | Scrolling track with audio, played with the keyboard | Notes cross the line on the beat, start to end |
+| 4 | Tracker connected, calibration, scoring | A full song is playable with the body only |
+| 5 | Polish: difficulty, raise both hands to start, results, README | Playable without touching the keyboard after launch |
+
+**Milestone 0, 2026-12-24:** done. Started from Godot, the real camera gave 30 poses per second at about 16 ms processing time each. Feet do not fit in the frame, so detection uses shoulders and hips.
+
+Milestones 0 and 1 carry the most risk, so they come first. Milestones 2 and 3 do not depend on them.
+
+## Milestone 1: move detection
+
+Without feet, a jump looks much like any other quick upward movement, so jumps will be less reliable than squats.
+
+### Signals
+
+Two points: the middle of the shoulders and the middle of the hips. Each is measured against its calibrated standing height, in torso lengths.
+
+### Guards against false jumps
+
+| Look-alike | Guard |
+|---|---|
+| Standing up fast from a squat | The rise must go clearly above standing height |
+| Raising the arms or straightening the back | Shoulders and hips must both rise |
+| Rising on your toes | The rise must be fast |
+| Stepping toward or away from the camera | Ignore the movement if torso length changes by more than 15 % |
+
+A jump usually starts with a knee bend as deep as a squat, so it need not start from standing. A squat is therefore reported only if no jump follows within 0.6 s, and the knee bend on landing is ignored.
+
+Waiting for the landing before reporting a jump removes many false ones. `age_ms` still dates the jump to when the rise passed the threshold, so scoring does not suffer from the wait.
+
+The baseline readjusts slowly while you stand still, to follow you if you drift.
+
+### Steps
+
+1. **Framing.** "Ready" means shoulders and hips are visible, with at least 0.7 torso lengths of frame below the hips to squat into. Confirm this at your playing distance before going further.
+2. **Calibration** in the tracker, with its progress shown in the game.
+3. **Recorder.** The tracker calls each move aloud (macOS `say`) and saves the body points with the time of each call, so recordings label themselves. No video is saved. It is started from the game, which already has camera access.
+4. **One recording session:** 20 jumps, 20 squats, 30 s of standing, then look-alikes: rise on your toes, bend over, raise both arms, step forward and back.
+5. **`detector.py`**, independent of the camera, tested on the fake figure and by replaying the recordings. Recordings show your body movements, so they stay out of git.
+6. **Live check:** the game shows each detected move in large symbols.
+
+**State on 2026-12-24:** done. On one recorded session, after tuning: 19 of 20 squat calls, 20 of 20 jump calls, no false move while standing, no false jump during the look-alikes. The one miss was a squat call answered with jumps. The thresholds were tuned on that same session, so a new one is the real test.
+
+### Done when
+
+| Check | Target |
+|---|---|
+| Squats detected | 19 of 20 or more |
+| Jumps detected | 17 of 20 or more |
+| False moves in 30 s of standing | none |
+| False jumps during the look-alikes | 2 at most |
+
+If jumps stay below target after tuning, the game scores them leniently (wider window or no miss penalty) and charts use fewer of them.
+
+## Risks
+
+| Risk | Answer |
+|---|---|
+| Jumps read from shoulders and hips only are less reliable | Guards and confirmation on landing (milestone 1); lenient jump scoring if needed |
+| Hips leave the frame during a squat | Require room below the hips before starting |
+| Delay between movement and detection | Back-date with `age_ms`, add the latency setting, keep timing windows generous |
+| Jumping shakes the laptop | Use a sturdy table; let the baseline readjust slowly while standing |
+| MediaPipe sends usage metrics to Google, with no documented off switch | The tracker runs in a sandbox with outgoing network limited to this machine |
+| Bluetooth headphones add delay | Covered by the latency setting; test with speakers first |
+| Beat detection drifts or picks half tempo | Verify with the click test; `offset_s` and the JSON can be edited by hand |
+
+## Setup needed at milestone 0
+
+- A Python 3.12 environment managed by `uv`, with `mediapipe`, `opencv-contrib-python` and `numpy`; `torch` and `beat-this` arrive at milestone 2.
+- Two model downloads: the MediaPipe pose model and the `beat_this` checkpoint.
+- Camera permission for Terminal and Godot.
+
+## Not in the first version
+
+More moves (lunges, side steps, arm raises), several players, an in-game chart editor, mobile or web builds.

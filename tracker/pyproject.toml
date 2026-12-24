@@ -1,0 +1,13 @@
+[project]
+name = "warmup-tracker"
+version = "0.1.0"
+description = "Webcam pose tracker for the Warmup game"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "mediapipe>=1.5,<2",
+    "numpy",
+    "opencv-contrib-python",
+]
+
+[tool.uv]
+package = false

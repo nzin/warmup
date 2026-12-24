@@ -1,0 +1,15 @@
+# downloaded models and environments
+models/
+tracker/.venv/
+__pycache__/
+
+# recordings of your body movements
+tracker/recordings/
+
+# Godot editor cache
+game/.godot/
+
+# music stays outside the repository
+*.mp3
+
+.DS_Store

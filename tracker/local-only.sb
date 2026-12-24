@@ -1,0 +1,6 @@
+; MediaPipe sends usage metrics to Google and documents no way to turn that off.
+; This sandbox profile lets the tracker reach this machine only.
+(version 1)
+(allow default)
+(deny network-outbound)
+(allow network-outbound (remote ip "localhost:*"))
