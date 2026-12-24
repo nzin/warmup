@@ -1,0 +1,23 @@
+{"song": "~/Documents/git/warmup/assets/songs/warmup-06.mp3", "offset_s": 0.0, "events": [
+  {"t": 4.54, "move": "still", "dur": 3.76},
+  {"t": 10.14, "move": "squat"},
+  {"t": 17.66, "move": "squat"},
+  {"t": 25.16, "move": "still", "dur": 3.74},
+  {"t": 30.8, "move": "jump"},
+  {"t": 34.54, "move": "jump"},
+  {"t": 38.28, "move": "jump"},
+  {"t": 42.04, "move": "still", "dur": 3.74},
+  {"t": 47.66, "move": "jump"},
+  {"t": 51.42, "move": "jump"},
+  {"t": 55.16, "move": "still", "dur": 3.76},
+  {"t": 60.8, "move": "squat"},
+  {"t": 68.28, "move": "squat"},
+  {"t": 75.8, "move": "squat"},
+  {"t": 83.28, "move": "squat"},
+  {"t": 90.8, "move": "squat"},
+  {"t": 98.3, "move": "jump"},
+  {"t": 102.04, "move": "jump"},
+  {"t": 105.8, "move": "jump"},
+  {"t": 109.54, "move": "still", "dur": 3.76},
+  {"t": 115.16, "move": "squat"}
+]}

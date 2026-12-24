@@ -1,6 +1,7 @@
 # downloaded models and environments
 models/
 tracker/.venv/
+analyze/.venv/
 __pycache__/
 
 # recordings of your body movements

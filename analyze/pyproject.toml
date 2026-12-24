@@ -1,0 +1,16 @@
+[project]
+name = "warmup-analyze"
+version = "0.1.0"
+description = "Turns a song into a chart for the Warmup game"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "beat-this>=1.1,<2",
+    "numpy",
+]
+
+# Only used if beat_this fails: uv sync --group fallback
+[dependency-groups]
+fallback = ["librosa"]
+
+[tool.uv]
+package = false
