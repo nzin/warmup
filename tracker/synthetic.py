@@ -38,9 +38,19 @@ def figure(t):
     return points
 
 
-def frames(fps=30):
+def people(t, players=1):
+    """(points, world) of each figure at time t. Two stand side by side, out of step."""
+    if players == 1:
+        return [(figure(t), [])]  # no 3D
+    return [
+        ([(x + side, y, v) for x, y, v in figure(max(t - late, 0.0))], [])
+        for side, late in ((0.2, 0.0), (-0.2, 3.0))
+    ]
+
+
+def frames(fps=30, players=lambda: 1):
     start = time.monotonic()
     while True:
         captured_at = time.monotonic()
-        yield figure(max(captured_at - start - LEAD_S, 0.0)), ASPECT, captured_at, []  # no 3D
+        yield people(max(captured_at - start - LEAD_S, 0.0), players()), ASPECT, captured_at
         time.sleep(1 / fps)

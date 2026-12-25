@@ -1,5 +1,5 @@
 extends Control
-## Draws the tracked body as a stick figure, mirrored like a mirror would show it.
+## Draws each tracked body as a stick figure, mirrored like a mirror would show it.
 
 const Style := preload("res://scripts/style.gd")
 const BONES: Array[Vector2i] = [
@@ -10,16 +10,23 @@ const BONES: Array[Vector2i] = [
 ]
 const MIN_VISIBILITY := 0.5
 
-var _points: Array = []
+var numbered := false  # write each player's number over their head
+
+var _people := {}  # player: {"points", "color"}
 var _aspect := 16.0 / 9.0
-var _color := Color.WHITE
 
 
 func show_pose(pose: Dictionary) -> void:
-	_points = pose.get("points", [])
 	_aspect = pose.get("aspect", _aspect)
 	var is_ready: bool = pose.get("visible", false) and pose.get("phase", "") == "ready"
-	_color = Color("4ade80") if is_ready else Color("fbbf24")
+	_people[int(pose.get("player", 0))] = {
+		"points": pose.get("points", []), "color": Color("4ade80") if is_ready else Color("fbbf24")}
+	queue_redraw()
+
+
+## Forget everyone, until they are seen again.
+func clear() -> void:
+	_people.clear()
 	queue_redraw()
 
 
@@ -37,14 +44,24 @@ func _to_screen(point: Array, rect: Rect2) -> Vector2:
 func _draw() -> void:
 	var rect := _frame_rect()
 	draw_style_box(Style.box(Color(0.04, 0.03, 0.12, 0.72), Color(0.55, 0.5, 0.95, 0.7), 0.2), rect)
-	if _points.size() < 33:
+	for player: int in _people:
+		_draw_person(rect, player, _people[player].points, _people[player].color)
+
+
+func _draw_person(rect: Rect2, player: int, points: Array, color: Color) -> void:
+	if points.size() < 33:
 		return
 	for bone in BONES:
-		var a: Array = _points[bone.x]
-		var b: Array = _points[bone.y]
+		var a: Array = points[bone.x]
+		var b: Array = points[bone.y]
 		if a[2] >= MIN_VISIBILITY and b[2] >= MIN_VISIBILITY:
-			draw_line(_to_screen(a, rect), _to_screen(b, rect), _color, 8.0, true)
-	var nose: Array = _points[0]
+			draw_line(_to_screen(a, rect), _to_screen(b, rect), color, 8.0, true)
+	var nose: Array = points[0]
 	if nose[2] >= MIN_VISIBILITY:
-		var shoulders := _to_screen(_points[11], rect).distance_to(_to_screen(_points[12], rect))
-		draw_circle(_to_screen(nose, rect), shoulders * 0.35, _color)
+		var shoulders := _to_screen(points[11], rect).distance_to(_to_screen(points[12], rect))
+		var head := _to_screen(nose, rect)
+		draw_circle(head, shoulders * 0.35, color)
+		if numbered:
+			var tall := clampi(int(rect.size.y * 0.1), 18, 56)  # smaller with the picture
+			draw_string(ThemeDB.fallback_font, head + Vector2(-100, -shoulders * 0.35 - tall * 0.25), str(player + 1),
+				HORIZONTAL_ALIGNMENT_CENTER, 200, tall, color)

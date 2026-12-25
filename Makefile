@@ -12,7 +12,7 @@ CUTS := 3:14.6 5:55.55 9:53.9 13:23.65 15:54.6 17:55.55 21:14.2 24:58.1 27:32.45
 # "open" rather than the binary, so that macOS asks Godot for the camera, not the terminal.
 OPEN = open -n -a "$(APP)" --args --path "$(CURDIR)/game"
 
-.PHONY: run keyboard tracker record setup songs test help
+.PHONY: run keyboard tracker duo record setup songs test help
 
 run: setup  ## Play, in full screen, with the camera (default)
 	$(OPEN)
@@ -22,6 +22,9 @@ keyboard:  ## Play with the arrow keys, without the camera
 
 tracker: setup  ## Show what the camera tracker detects, without music
 	$(OPEN) -- --tracker
+
+duo: setup  ## Try the camera tracker with two players side by side
+	$(OPEN) -- --tracker --duo
 
 record: setup  ## Record the body points of a spoken session, to tune the detection
 	$(OPEN) -- --record

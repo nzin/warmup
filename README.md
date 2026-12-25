@@ -41,11 +41,12 @@ make
 
 The game opens in full screen. Allow camera access when macOS asks. Step back until your shoulders and hips show, with room below your hips to squat. A small figure at the top right shows what the camera sees.
 
-The menu has five lines:
+The menu has six lines:
 
 | Line | What it does |
 |---|---|
 | Start | Plays, from the chosen song on |
+| Players | 1 or [2](#two-players) |
 | Level | easy, medium or hard |
 | Music | The first song to play |
 | Language | English, French or Spanish |
@@ -54,10 +55,10 @@ The menu has five lines:
 | In the menu | Raise | Key |
 |---|---|---|
 | Go to the next line | your right hand | Up, Down |
-| Change the level, music or language | your left hand | Left, Right |
+| Change the players, level, music or language | your left hand | Left, Right |
 | Choose: quit on "Exit", else play | both hands | Enter |
 
-Hold a hand up for a second, and lower it before the next choice. A yellow bar at the bottom fills as you hold. When the music is about to start, lower your arms and hold still for 3 s. Level, music and language are remembered. Song names stay as written in `charts/titles.json`, and the tracker screen is in English only.
+Hold a hand up for a second, and lower it before the next choice. A yellow bar at the bottom fills as you hold. When the music is about to start, lower your arms and hold still for 3 s. Players, level, music and language are remembered. Song names stay as written in `charts/titles.json`, and the tracker screen is in English only.
 
 Make each move as its shape reaches the white line:
 
@@ -75,6 +76,14 @@ For a punch, start with your fists low in front of you or by your shoulders, the
 
 On the keyboard, Space pauses, N skips to the next song, and Escape goes back to the menu without results. K switches to playing with keys: Up for a jump, Down for a squat, Left and Right for punches, R held down to run. `-- --keyboard` leaves the camera off altogether, and `-- --flat` brings back the flat track. Cmd+Q quits from any screen.
 
+### Two players
+
+Choose 2 on the "Players" line, then stand side by side, far enough back for both. Player 1 is the one on the left. Each player has a lane, a next-move card, a score and a combo count, and the two get the same moves. Each of you is calibrated separately, and the music waits if either of you leaves the picture. Either player's raised hands work the menu and stop a song. The results show both, side by side.
+
+With the keyboard, player 1 uses W, A, S, D (where they are on a QWERTY keyboard) and E to run, and player 2 the arrows and Enter to run. The timing test is for one player.
+
+The camera has not yet been tried with two real people.
+
 ### Timing test
 
 Press T in the menu and jump on each of the eight clicks. The game measures how late it sees your jumps, camera and speakers included, and corrects for it from then on. Do it once, and again if you change speakers or headphones.
@@ -86,6 +95,8 @@ open -n -a Godot --args --path "$PWD/game" -- --tracker
 ```
 
 This screen shows what the tracker detects, without music. Stand so that your shoulders and hips show, with room below your hips to squat, and hold still for 3 s. The figure turns green, and each jump, squat, punch or run shows as a large symbol. Feet are not needed. The tracker's log is in `~/Library/Application Support/Godot/app_userdata/Warmup/tracker.log`.
+
+`make duo` tries the tracker with two players, standing side by side. Each gets a numbered figure, their own move symbols and a count of their moves, and the bottom of the screen shows how many pictures a second the tracker handles. Player 1 is the one on the left.
 
 Add `--synthetic` after `--tracker`, or on its own for the game, to use a fake figure instead of the camera.
 

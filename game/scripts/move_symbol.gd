@@ -5,6 +5,8 @@ extends Control
 const SHOW_S := 0.8
 const Chart := preload("res://scripts/chart.gd")
 
+var place := 0.82  # across the screen, from 0 to 1
+
 var _move := ""
 var _left := 0.0
 var _running := false
@@ -33,7 +35,7 @@ func _draw() -> void:
 	var shown := _move if _left > 0.0 else ("run" if _running else "")
 	if shown == "":
 		return
-	var center := Vector2(size.x * 0.82, size.y * 0.5)
+	var center := Vector2(size.x * place, size.y * 0.5)
 	var r := size.y * 0.16
 	var color: Color = Chart.COLORS[shown]
 	match shown:

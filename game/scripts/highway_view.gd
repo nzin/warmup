@@ -1,5 +1,6 @@
 extends Node3D
-## The track in 3D, one lane: moves come down a highway towards the hit line. A move is on
+## The track in 3D, one lane: moves come down a highway towards the hit line. Two of these, set
+## side by side, make the two lanes of two players. A move is on
 ## the line at its time; the strip of a run lies across it for as long as it lasts.
 ## It draws behind the 2D screen, so nothing opaque may cover the window meanwhile.
 
@@ -27,6 +28,8 @@ var bars: Array[float] = []:  # when each bar starts, if the chart says
 		_lines = _divide(value)
 var now := 0.0
 
+var _lane := Node3D.new()  # everything but the camera and the fog, so that it can move aside
+var _narrow := false  # beside another lane: the names go over the moves
 var _notes: Array[Dictionary] = []  # one for each event
 var _lines: Array[Vector2] = []  # x: time, y: 1 for the start of a bar, 0 for a beat in it
 var _line_nodes: Array[MeshInstance3D] = []
@@ -35,8 +38,18 @@ var _glow := _flat(Color(1, 1, 1, 0.12), true)
 var _flash := 0.0
 
 
-func _init() -> void:
-	_build_stage()
+## Without a stage, the lane is seen by another's camera.
+func _init(stage := true) -> void:
+	add_child(_lane)
+	if stage:
+		_build_stage()
+	_build_lane()
+
+
+## Where across the screen the lane lies, and whether it has a neighbour.
+func place(x: float, narrow: bool) -> void:
+	_lane.position.x = x
+	_narrow = narrow
 
 
 ## Moves everything to where it belongs at time t, and marks what has just been judged.
@@ -80,6 +93,7 @@ func _place_note(event: Dictionary, note: Dictionary) -> void:
 	else:
 		node.position.z = -ahead * SPEED
 		alpha *= clampf(1.0 + ahead / PAST_S, 0.0, 1.0)
+	note.label.visible = not _narrow or ahead > 0.0  # over the move, it would loom past the line
 	_fade(note, alpha)
 
 
@@ -105,7 +119,7 @@ func _place_lines() -> void:
 		if ahead < -NEAR_S:
 			continue
 		if used == _line_nodes.size():
-			_line_nodes.append(_box(self, Vector3(WIDTH, 0.02, 0.05), Vector3.ZERO, _line_material))
+			_line_nodes.append(_box(_lane, Vector3(WIDTH, 0.02, 0.05), Vector3.ZERO, _line_material))
 		var node := _line_nodes[used]
 		node.visible = true
 		node.position = Vector3(0, -0.01, -ahead * SPEED)
@@ -152,21 +166,23 @@ func _build_stage() -> void:
 	camera.rotation.x = -atan2(4.4, 11.9)  # towards a point just above the highway, 5.5 beyond the line
 	add_child(camera)
 
+
+func _build_lane() -> void:
 	var long := LENGTH + 12.0
 	var middle := -LENGTH / 2.0 + 6.0
-	_box(self, Vector3(WIDTH, 0.05, long), Vector3(0, -0.06, middle), _flat(Color(0.075, 0.07, 0.19, 0.9)))
+	_box(_lane, Vector3(WIDTH, 0.05, long), Vector3(0, -0.06, middle), _flat(Color(0.075, 0.07, 0.19, 0.9)))
 	for side: float in [-1.0, 1.0]:  # neon edges, a different colour each side
 		var edge := Color("38bdf8") if side < 0.0 else Color("e879f9")
-		_box(self, Vector3(0.09, 0.14, long), Vector3(side * WIDTH / 2.0, 0.02, middle), _flat(edge))
-		_box(self, Vector3(0.55, 0.02, long), Vector3(side * WIDTH / 2.0, -0.02, middle), _flat(Color(edge, 0.22), true))
-		_box(self, Vector3(0.03, 0.01, long), Vector3(side * WIDTH / 6.0, -0.025, middle), _flat(Color(edge, 0.12), true))
-	_box(self, Vector3(WIDTH + 0.5, 0.06, 0.09), Vector3(0, 0.02, 0), _flat(Color.WHITE))
-	_box(self, Vector3(WIDTH, 0.02, 0.9), Vector3.ZERO, _glow)
+		_box(_lane, Vector3(0.09, 0.14, long), Vector3(side * WIDTH / 2.0, 0.02, middle), _flat(edge))
+		_box(_lane, Vector3(0.55, 0.02, long), Vector3(side * WIDTH / 2.0, -0.02, middle), _flat(Color(edge, 0.22), true))
+		_box(_lane, Vector3(0.03, 0.01, long), Vector3(side * WIDTH / 6.0, -0.025, middle), _flat(Color(edge, 0.12), true))
+	_box(_lane, Vector3(WIDTH + 0.5, 0.06, 0.09), Vector3(0, 0.02, 0), _flat(Color.WHITE))
+	_box(_lane, Vector3(WIDTH, 0.02, 0.9), Vector3.ZERO, _glow)
 	var pad := _flat(Color(0.8, 0.85, 1.0, 0.55), true)  # where to watch: a frame on the line
 	for z: float in [-0.55, 0.55]:
-		_box(self, Vector3(2.5, 0.03, 0.06), Vector3(0, 0.03, z), pad)
+		_box(_lane, Vector3(2.5, 0.03, 0.06), Vector3(0, 0.03, z), pad)
 	for x: float in [-1.25, 1.25]:
-		_box(self, Vector3(0.06, 0.03, 1.16), Vector3(x, 0.03, 0), pad)
+		_box(_lane, Vector3(0.06, 0.03, 1.16), Vector3(x, 0.03, 0), pad)
 
 
 func _build_notes() -> void:
@@ -183,7 +199,7 @@ func _build_note(event: Dictionary) -> Dictionary:
 	var words := tr(Chart.LABELS[event.move])
 	var node := Node3D.new()
 	node.visible = false
-	add_child(node)
+	_lane.add_child(node)
 	var note := {"node": node, "parts": [], "strip": null, "label": null, "verdict": ""}
 	if event.move == "run":
 		note.strip = _box(node, Vector3(1.9, 0.08, 1.0), Vector3(0, 0.04, 0), _part(note, Color(color, 0.45)))
@@ -199,6 +215,10 @@ func _build_note(event: Dictionary) -> Dictionary:
 	else:
 		_prism(node, note, event.move == "jump", color)
 		note.label = _label(node, words, color, LABEL_AT)
+	if _narrow:  # no room at the sides
+		note.label.position = Vector3(0, 2.1, 0)
+		note.label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		note.label.pixel_size = 0.0048
 	return note
 
 
@@ -290,7 +310,7 @@ func _burst(color: Color) -> void:
 	particles.initial_velocity_max = 7.0
 	particles.position = Vector3(0, 0.3, 0)
 	particles.finished.connect(particles.queue_free)
-	add_child(particles)
+	_lane.add_child(particles)
 	particles.emitting = true
 
 

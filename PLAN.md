@@ -200,4 +200,4 @@ A highway running into the distance, as in Guitar Hero, in place of the flat lan
 
 ## Not in the first version
 
-More moves (lunges, side steps, arm raises), several players, an in-game chart editor, mobile or web builds.
+More moves (lunges, side steps, arm raises), more than two players, an in-game chart editor, mobile or web builds.

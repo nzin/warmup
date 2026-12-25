@@ -5,8 +5,8 @@ import math
 from detector import measure
 
 
-def pose_message(seq, points, aspect, captured_at, now, detector):
-    return {
+def pose_message(seq, points, aspect, captured_at, now, detector, player=None):
+    return _for_player(player, {
         "type": "pose",
         "seq": seq,
         "age_ms": round((now - captured_at) * 1000),
@@ -20,11 +20,17 @@ def pose_message(seq, points, aspect, captured_at, now, detector):
         "running": detector.running,
         "aspect": round(aspect, 4),
         "points": [[round(x, 4), round(y, 4), round(v, 2)] for x, y, v in points],
-    }
+    })
 
 
-def move_message(move, now):
-    return {"type": "move", "move": move.name, "age_ms": round((now - move.t) * 1000)}
+def move_message(move, now, player=None):
+    message = {"type": "move", "move": move.name, "age_ms": round((now - move.t) * 1000)}
+    return _for_player(player, message)
+
+
+def _for_player(player, message):
+    """With two players, say whose this is."""
+    return message if player is None else {**message, "player": player}
 
 
 def status_message(state, detail=""):

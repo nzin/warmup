@@ -73,12 +73,12 @@ func _hold_run_key(pressed: bool) -> void:
 
 ## The new moves with keys: the song's own are swapped for a few that are due at once.
 func _punch_and_run() -> void:
-	var own: Game.Judge = _game._judge
+	var own: Game.Judge = _game._judges[0]
 	var start: float = _game._clock.time() + 0.5
 	var events: Array[Dictionary] = [{"t": start, "move": "punch_left", "dur": 0.0},
 		{"t": start + 0.6, "move": "punch_right", "dur": 0.0}, {"t": start + 1.2, "move": "run", "dur": 2.0}]
-	_game._judge = Game.Judge.new(events)
-	_game._track.events = _game._judge.events
+	_game._judges[0] = Game.Judge.new(events)
+	_game._tracks[0].events = _game._judges[0].events
 	for hit: Array in [[start, KEY_LEFT], [start + 0.6, KEY_RIGHT]]:
 		while _game._clock.time() < hit[0]:
 			await process_frame
@@ -87,10 +87,10 @@ func _punch_and_run() -> void:
 	while _game._clock.time() < start + 3.4:
 		await process_frame
 	_hold_run_key(false)
-	var verdicts := _game._judge.events.map(func(event: Dictionary) -> String: return event.verdict)
+	var verdicts := _game._judges[0].events.map(func(event: Dictionary) -> String: return event.verdict)
 	_check(verdicts == ["Perfect", "Perfect", "Perfect"], "left, right and R held: punches and a run, got %s" % [verdicts])
-	_game._judge = own
-	_game._track.events = own.events
+	_game._judges[0] = own
+	_game._tracks[0].events = own.events
 
 
 func _run() -> void:
@@ -108,6 +108,8 @@ func _run() -> void:
 	_check(columns[1][0] == columns[0][0] + Game.COLUMN_GAP + Game.ARROW_W, "with one gap between them, got %s" % [columns])
 	await _tap(KEY_DOWN)
 	_check(_columns() == columns, "which stay put when the arrows show")
+	_check(_line(Game.Row.PLAYERS) == "Players     < 1 >", "one player, got " + _line(Game.Row.PLAYERS))
+	await _tap(KEY_DOWN)
 	await _tap(KEY_RIGHT)
 	_check(_game._difficulty == 2 and _line(Game.Row.LEVEL) == "Level     < hard >", "level, right: harder")
 	await _tap(KEY_LEFT)
@@ -134,13 +136,13 @@ func _run() -> void:
 	await _tap(KEY_RIGHT)
 	_check(_line(Game.Row.LANGUAGE) == "Language     < English >", "then English again")
 	_check(_game._heading.text == "SHAKE YOUR BOOTY", "under its English name")
-	for step in 3:
+	for step in 4:
 		await _tap(KEY_UP)
 	await _tap(KEY_ENTER)
 	_check(_game._state == "play", "enter on Start: play")
 
 	var due: Dictionary = {}
-	for event: Dictionary in _game._judge.events:
+	for event: Dictionary in _game._judges[0].events:
 		if event.move == "jump" or event.move == "squat":
 			due = event
 			break
@@ -174,7 +176,7 @@ func _run() -> void:
 		last += 1
 	_game._music = last
 	await _tap(KEY_ENTER)
-	for event: Dictionary in _game._judge.events:
+	for event: Dictionary in _game._judges[0].events:
 		if event.move == "jump" or event.move == "squat":
 			due = event
 			break
@@ -186,6 +188,7 @@ func _run() -> void:
 	_check(_game._results.size() == 1 and _game._results[0].counts.Perfect >= 1, "with what was played")
 	await _tap(KEY_ENTER)
 	_check(_game._state == "menu", "enter: back to the menu")
+	await _two_players()
 
 	_check(_game._row == Game.Row.START and _game._music == last, "back on Start, the same song chosen")
 	await _tap(KEY_UP)
@@ -193,6 +196,67 @@ func _run() -> void:
 	await _tap(KEY_ENTER)
 	_check(_quits == 1, "enter on Exit quits")
 	_end()
+
+
+## A key where it is on the keyboard, which is how the first of two players is read.
+func _tap_at(key: Key) -> void:
+	for pressed: bool in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = key
+		event.physical_keycode = key
+		event.pressed = pressed
+		Input.parse_input_event(event)
+	Input.flush_buffered_events()
+	await process_frame
+
+
+## Two at one keyboard: a lane and a score each. Ends back in the menu, on Start.
+func _two_players() -> void:
+	var last: int = _game._music
+	await _tap(KEY_DOWN)
+	await _tap(KEY_RIGHT)
+	_check(_line(Game.Row.PLAYERS) == "Players     < 2 >", "players: two, got " + _line(Game.Row.PLAYERS))
+	_check("Player 1: W A S D, E to run" in _game._hint.text, "with their keys, got " + _game._hint.text)
+	var config := ConfigFile.new()
+	config.load(_game.settings_path)
+	_check(config.get_value("game", "players", 0) == 2, "which is remembered")
+	await _tap(KEY_ENTER)
+	_check(_game._state == "play" and _game._judges.size() == 2, "two judges")
+	_check(_game._tracks[0].visible and _game._tracks[1].visible, "two lanes")
+	_check(_game._tracks[0]._lane.position.x < 0.0 and _game._tracks[1]._lane.position.x > 0.0, "side by side")
+	_check(_game._scores[1].visible and _game._scores[1].text.begins_with("Player 2"), "and two scores")
+
+	var due: Dictionary = {}
+	for event: Dictionary in _game._judges[0].events:
+		if event.move == "jump" or event.move == "squat":
+			due = event
+			break
+	var index: int = _game._judges[0].events.find(due)
+	var second: Dictionary = _game._judges[1].events[index]
+	while _game._clock.time() < due.t:
+		await process_frame
+	await _tap_at(KEY_W if due.move == "jump" else KEY_S)
+	_check(due.verdict == "Perfect" and second.verdict == "", "the first one's key is theirs alone, got '%s' '%s'" % [
+		due.verdict, second.verdict])
+	await _tap(KEY_UP if due.move == "jump" else KEY_DOWN)
+	_check(second.verdict != "", "the arrows are the second's")
+
+	await _tap(KEY_N)
+	var result: Dictionary = _game._results[0]
+	_check(_game._state == "done" and result.counts.Perfect == 1 and result.has("other"), "a result each")
+	_check(result.other.counts.Perfect + result.other.counts.Good == 1, "both counted")
+	var view: Game.ResultsView = _game._results_view
+	_check(view._grid.columns == 7 and view._summary.text.begins_with("Player 1: Hit"), "side by side")
+	_check("\nPlayer 2: Hit" in view._summary.text, "and summed up, got " + view._summary.text)
+	await _tap(KEY_ENTER)
+	await _tap(KEY_DOWN)
+	await _tap(KEY_LEFT)
+	_check(_line(Game.Row.PLAYERS) == "Players     < 1 >" and _game._music == last, "back to one")
+	await _tap(KEY_UP)
+	await _tap(KEY_ENTER)
+	_check(_game._judges.size() == 1 and not _game._tracks[1].visible, "one lane again")
+	_check(_game._tracks[0]._lane.position.x == 0.0, "in the middle")
+	await _tap(KEY_ESCAPE)
 
 
 func _end() -> void:

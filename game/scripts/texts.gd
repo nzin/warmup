@@ -12,6 +12,12 @@ const WORDS := {
 
 	# The menu
 	"Start": ["Commencer", "Empezar"],
+	"Players": ["Joueurs", "Jugadores"],
+	"Player 1: %s, %s to run     Player 2: arrows, Enter to run": [
+		"Joueur 1 : %s, %s pour courir     Joueur 2 : flèches, Entrée pour courir",
+		"Jugador 1: %s, %s para correr     Jugador 2: flechas, Intro para correr"],
+	"Player %d": ["Joueur %d", "Jugador %d"],
+	"Player %d: %s": ["Joueur %d : %s", "Jugador %d: %s"],
 	"Level": ["Niveau", "Nivel"],
 	"Music": ["Musique", "Música"],
 	"Language": ["Langue", "Idioma"],
@@ -50,9 +56,10 @@ const WORDS := {
 	"Keep both hands up to stop": ["Garde les deux mains levées pour arrêter", "Mantén las dos manos arriba para parar"],
 	"Esc: back": ["Échap : retour", "Esc: volver"],
 	"K: go on with the keyboard     Esc: back": ["K : continuer au clavier     Échap : retour", "K: seguir con el teclado     Esc: volver"],
-	"%d perfect, %d good, %d missed\n\nNext: %s": [
-		"%d parfaits, %d bien, %d ratés\n\nEnsuite : %s",
-		"%d perfectos, %d bien, %d fallos\n\nSiguiente: %s"],
+	"%d perfect, %d good, %d missed": [
+		"%d parfaits, %d bien, %d ratés",
+		"%d perfectos, %d bien, %d fallos"],
+	"Next: %s": ["Ensuite : %s", "Siguiente: %s"],
 
 	# The timing test
 	"Timing test: jump on each click": ["Test de synchro : saute à chaque clic", "Prueba de ritmo: salta con cada clic"],

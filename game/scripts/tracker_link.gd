@@ -3,7 +3,7 @@ extends Node
 
 signal pose_received(pose: Dictionary)
 signal status_received(state: String, detail: String)
-signal move_received(move: String, age_ms: int)
+signal move_received(move: String, age_ms: int, player: int)  # 0, or 1 for a second one
 
 const PORT := 9870
 
@@ -55,7 +55,8 @@ func _process(_delta: float) -> void:
 			"pose":
 				pose_received.emit(message)
 			"move":
-				move_received.emit(message.get("move", ""), int(message.get("age_ms", 0)))
+				move_received.emit(message.get("move", ""), int(message.get("age_ms", 0)),
+					int(message.get("player", 0)))
 			"status":
 				status_received.emit(message.get("state", ""), message.get("detail", ""))
 

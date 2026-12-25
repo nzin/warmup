@@ -15,6 +15,7 @@ from pathlib import Path
 import recording
 from detector import Detector
 from messages import move_message, pose_message, status_message
+from seats import Seats
 from session import Session
 
 DEFAULT_PORT = 9870
@@ -38,6 +39,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
     parser.add_argument("--camera", type=int, default=0)
+    parser.add_argument("--players", type=int, choices=(1, 2), default=1)
     parser.add_argument("--synthetic", action="store_true", help="no camera, fake figure")
     parser.add_argument("--parent-pid", type=int, default=0, help="exit when this process does")
     parser.add_argument("--log-file")
@@ -46,6 +48,8 @@ def main():
     )
     parser.add_argument("--quiet", action="store_true", help="do not speak the calls")
     args = parser.parse_args()
+    if args.players > 1 and args.record is not None:
+        parser.error("a recording session is for one player")
 
     if args.log_file:
         log = open(args.log_file, "w")
@@ -64,25 +68,36 @@ def main():
             print("send failed:", error)
 
     def commands():
-        """What the game has asked for since the last frame."""
+        """What the game has asked for since the last frame: (type, message) pairs."""
         while True:
             try:
                 data = link.recv(1024, socket.MSG_DONTWAIT)
             except OSError:
                 return
             try:
-                yield json.loads(data).get("type")
+                message = json.loads(data)
+                yield message.get("type"), message
             except (ValueError, AttributeError):
                 print("ignored a message:", data[:80])
 
     def keep_running():
         return parent_alive(args.parent_pid)
 
+    detectors, seats = [], None
+
+    def seat(players):
+        """A detector for each player, all starting again."""
+        nonlocal seats
+        detectors[:] = [Detector() for _ in range(players)]
+        seats = Seats() if players == 2 else None
+
+    seat(args.players)
+
     send(status_message("starting"))
     if args.synthetic:
         import synthetic
 
-        source = synthetic.frames()
+        source = synthetic.frames(players=lambda: len(detectors))
     else:
         import camera
 
@@ -91,9 +106,9 @@ def main():
             MODEL,
             lambda: send(status_message("waiting_camera", "Allow camera access if macOS asks")),
             keep_running,
+            lambda: len(detectors),
         )
 
-    detector = Detector()
     session = writer = None
     if args.record is not None:
         name = time.strftime("session-%Y%m%d-%H%M%S.jsonl")
@@ -103,18 +118,30 @@ def main():
 
     count, since, start = 0, time.monotonic(), time.monotonic()
     try:
-        for seq, (points, aspect, captured_at, world) in enumerate(source):
+        for seq, (people, aspect, captured_at) in enumerate(source):
             if not keep_running():
                 break
-            if "calibrate" in list(commands()):
-                detector.recalibrate()
-            moves = detector.update(captured_at, points, aspect, world)
-            now = time.monotonic()
-            send(pose_message(seq, points, aspect, captured_at, now, detector))
-            for move in moves:
-                send(move_message(move, now))
-                print(f"{move.name} at {move.t - start:.2f} s")
-            if session:
+            for kind, message in commands():
+                if kind == "calibrate":
+                    for detector in detectors:
+                        detector.recalibrate()
+                elif kind == "players" and not writer:  # the game's menu choice
+                    count = message.get("count")
+                    if count in (1, 2) and count != len(detectors):
+                        seat(count)
+                        print("players:", count)
+            seated = seats.assign(captured_at, people) if seats else people[:1] or [None]
+            for player, (detector, person) in enumerate(zip(detectors, seated)):
+                points, world = person or ([], [])
+                number = player if seats else None
+                moves = detector.update(captured_at, points, aspect, world)
+                now = time.monotonic()
+                send(pose_message(seq, points, aspect, captured_at, now, detector, number))
+                for move in moves:
+                    send(move_message(move, now, number))
+                    who = f"player {player + 1} " if seats else ""
+                    print(f"{who}{move.name} at {move.t - start:.2f} s")
+            if session:  # one player only: the loop above ran once
                 t = captured_at - start
                 writer.frame(t, points, aspect, world)
                 call = session.step(t, detector.phase, detector.framing)

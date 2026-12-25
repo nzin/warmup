@@ -21,7 +21,11 @@ var _phase := "ready"
 var _raised := "none"
 var _quits := 0
 var _calibrations := 0
-var _plan: Array[Dictionary] = []  # moves to make: {"t": song time, "move"}
+var _plan: Array[Dictionary] = []  # moves to make: {"t": song time, "move", "player"}
+var _tracked := 1  # how many the stand-in tracker numbers
+var _asked := []  # the numbers of players it was told
+var _phases := ["ready", "ready"]  # of two players
+var _raised_by_second := "none"
 var _settings := OS.get_temp_dir().path_join("warmup-camera-test.cfg")
 
 
@@ -47,14 +51,25 @@ func _process(_delta: float) -> bool:
 			_calibrations += 1
 			_phase = "calibrating"
 			create_timer(0.5).timeout.connect(func() -> void: _phase = "ready")
-	_send({"type": "pose", "age_ms": 40, "found": true, "visible": true, "framing": "ok",
-		"phase": _phase, "progress": 0.5, "raised": _raised,
-		"aspect": 1.78, "points": []})
+		elif command is Dictionary and command.get("type") == "players":
+			_tracked = int(command.count)
+			_asked.append(_tracked)
+	for player in _tracked:
+		var pose := {"type": "pose", "age_ms": 40, "found": true, "visible": true, "framing": "ok",
+			"phase": _phase, "progress": 0.5, "raised": _raised, "aspect": 1.78, "points": []}
+		if _tracked == 2:
+			pose.player = player
+			pose.phase = _phases[player] if _phase == "ready" else _phase
+			pose.raised = _raised if player == 0 else _raised_by_second
+		_send(pose)
 	if _game._state == "play" and not _game._clock.is_paused():
 		var t: float = _game._clock.time()
 		while not _plan.is_empty() and t >= _plan[0].t + OFFSET_S + AGE_S:
 			var made: Dictionary = _plan.pop_front()
-			_send({"type": "move", "move": made.move, "age_ms": roundi((t - made.t - OFFSET_S) * 1000)})
+			var move := {"type": "move", "move": made.move, "age_ms": roundi((t - made.t - OFFSET_S) * 1000)}
+			if _tracked == 2:
+				move.player = made.get("player", 0)
+			_send(move)
 	return false
 
 
@@ -117,7 +132,7 @@ func _run() -> void:
 	# A song: the same player makes its first moves.
 	await _tap(KEY_ENTER)
 	_check(await _until(func() -> bool: return _game._state == "play", 5.0), "the song starts")
-	var events: Array = _game._judge.events
+	var events: Array = _game._judges[0].events
 	var asked: Array = events.slice(0, 2)
 	_plan.assign(asked.map(func(event: Dictionary) -> Dictionary:
 		return {"t": event.t, "move": event.move}))
@@ -151,7 +166,8 @@ func _run() -> void:
 func _hands_only() -> void:
 	_game._music = 0
 	await _raise("right")
-	_check(_game._row == Game.Row.LEVEL, "right hand: next line")
+	_check(_game._row == Game.Row.PLAYERS, "right hand: next line")
+	await _raise("right")
 	var level: int = _game._difficulty
 	await _raise("left", 3.0)
 	_check(_game._difficulty == (level + 1) % 3, "left hand: next difficulty, once per raise")
@@ -170,6 +186,7 @@ func _hands_only() -> void:
 	await _raise("right")
 	await _raise("right")
 	_check(_game._language == "en" and _game._row == Game.Row.START, "and round to Start")
+	await _two_players()
 
 	await _raise("both", 0.5)
 	_check(_game._state == "menu", "hands up briefly: nothing")
@@ -177,7 +194,7 @@ func _hands_only() -> void:
 	_check(await _until(func() -> bool: return _game._state == "play", 5.0), "both hands: play")
 
 	# Let the first move go by, then stop with both hands.
-	var first: Dictionary = _game._judge.events[0]
+	var first: Dictionary = _game._judges[0].events[0]
 	await _until(func() -> bool: return first.verdict != "", first.t + first.dur + 5.0)
 	await _raise("right", 4.0)
 	_check(_game._state == "play", "one hand does not stop a song")
@@ -193,6 +210,56 @@ func _hands_only() -> void:
 	_check(_quits == 0, "Exit is only selected")
 	await _raise("both")
 	_check(_quits == 1, "both hands on Exit: quit")
+
+
+## Two in front of the camera: the tracker is told, and each is judged on their own.
+func _two_players() -> void:
+	await _raise("right")
+	await _raise("left", 3.0)
+	_check(_game._players == 2, "left hand on Players: two, once per raise")
+	_check(_asked == [2], "the tracker was told, once: %s" % [_asked])
+	_raised_by_second = "right"
+	await _wait(Game.HOLD_S + 0.3)
+	_raised_by_second = "none"
+	await _wait(0.4)
+	_check(_game._row == Game.Row.LEVEL, "the second player's hands work the menu too")
+	while _game._row != Game.Row.START:
+		await _raise("right")
+
+	_phases = ["ready", "framing"]
+	await _raise("both")
+	await _wait(1.0)
+	_check(_game._state == "ready", "waits for the second player")
+	_check("Player 2: " in _game._message.text, "saying who, got " + _game._message.text)
+	_phases = ["ready", "ready"]
+	_check(await _until(func() -> bool: return _game._state == "play", 5.0), "both in place: play")
+
+	var mine: Dictionary = _game._judges[0].events[0]
+	var theirs: Dictionary = _game._judges[1].events[1]
+	_plan.assign([{"t": mine.t, "move": mine.move, "player": 0}, {"t": theirs.t, "move": theirs.move, "player": 1}])
+	await _until(func() -> bool: return _game._clock.time() > theirs.t + 2.0, theirs.t + 10.0)
+	_check(mine.verdict == "Perfect" and _game._judges[1].events[0].verdict == "Miss", "the first one's move")
+	_check(theirs.verdict == "Perfect" and _game._judges[0].events[1].verdict == "Miss", "and the second's")
+
+	_phases = ["ready", "framing"]
+	await _wait(0.3)
+	_check(_game._clock.is_paused(), "one leaves: paused")
+	_phases = ["ready", "ready"]
+	await _wait(0.5)
+	_check(not _game._clock.is_paused(), "back: plays on")
+
+	await _tap(KEY_ESCAPE)
+	await _tap(KEY_T)
+	_check(await _until(func() -> bool: return _game._state == "play", 5.0), "the timing test starts")
+	_check(_tracked == 1 and _game._judges.size() == 1, "which one player takes")
+	await _tap(KEY_ESCAPE)
+	_check(await _until(func() -> bool: return _tracked == 2, 3.0), "and two again in the menu")
+	await _raise("right")
+	await _raise("left")
+	_check(_game._players == 1 and await _until(func() -> bool: return _tracked == 1, 3.0), "back to one")
+	await _raise("right")
+	while _game._row != Game.Row.START:
+		await _raise("right")
 
 
 func _end() -> void:
