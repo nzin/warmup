@@ -344,6 +344,28 @@ class MoveTest(unittest.TestCase):
         self.player.glide(0.15, 0.3, 0.0, pose=nearer)
         self.assertEqual(self.player.names(), [])
 
+    def test_a_jump_out_of_the_top_of_the_picture(self):
+        def close(height):  # the shoulders just under the top edge
+            return [(x, y - 0.29, v) for x, y, v in body(height)]
+
+        self.player.detector.recalibrate()
+        self.player.hold(4.0, close(0.0))
+        self.assertLess(0.0, close(0.0)[11][1])
+        self.assertLess(close(0.4)[11][1], 0.0)
+        self.player.glide(0.15, 0.0, 0.4, pose=close)
+        self.player.glide(0.15, 0.4, 0.0, pose=close)
+        self.player.hold(0.5, close(0.0))
+        self.assertEqual(self.player.names(), ["jump"])
+
+    def test_a_torso_that_stretches_in_the_air(self):
+        def stretched(height):
+            return posed(height + max(height - 0.2, 0.0) * 1.5, height)  # once off the ground
+
+        self.player.glide(0.15, 0.0, 0.4, pose=stretched)
+        self.player.glide(0.15, 0.4, 0.0, pose=stretched)
+        self.player.hold(0.5)
+        self.assertEqual(self.player.names(), ["jump"])
+
     def test_recalibrate_starts_over(self):
         self.player.detector.recalibrate()
         self.player.show(posed())

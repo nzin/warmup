@@ -40,6 +40,21 @@ def script(seed=1):
     return calls
 
 
+def jumps_script():
+    """Jumps only, the way a song asks for them: alone, quickly, and after other moves."""
+    calls = [(None, "Ready. Jump on each call, as you would in the game.", 6.0)]
+    calls += [("jump", "Jump!", 3.0)] * 15
+    calls.append((None, "Now quicker.", 4.0))
+    calls += ([("jump", "Jump!", 1.6)] * 4 + [(None, "Rest.", 4.0)]) * 3
+    calls.append((None, "Now with other moves.", 4.0))
+    others = (("squat", 2.5), ("punch_left", 1.8), ("punch_right", 1.8))
+    for number in range(9):
+        move, seconds = others[number % len(others)]
+        calls += [(move, SENTENCES[move], seconds), ("jump", "Jump!", 2.5)]
+    calls.append(("end", "All done. Thank you.", 3.0))
+    return calls
+
+
 class Session:
     def __init__(self, calls=None):
         self.calls = calls if calls is not None else script()

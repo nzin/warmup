@@ -8,7 +8,23 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import evaluate
 import recording
 from detector import Move
-from session import Session, script
+from session import Session, jumps_script, script
+
+
+class PlayLogTest(unittest.TestCase):
+    def test_a_file_for_each_player_with_what_happened(self):
+        points = [(0.5, 0.5, 1.0)] * 33
+        with tempfile.TemporaryDirectory() as folder:
+            log = recording.PlayLog(Path(folder) / "plays" / "play.jsonl")
+            log.frame(0, 0.1, points, 1.5)
+            log.event(0.2, {"recalibrate": True})
+            log.frame(1, 0.3, points, 1.5)
+            log.event(0.4, {"game": {"due": "jump"}})
+            log.close()
+            first = recording.read(Path(folder) / "plays" / "play.jsonl")
+            second = recording.read(Path(folder) / "plays" / "play-p2.jsonl")
+        self.assertEqual([sorted(line)[0] for line in first], ["aspect", "recalibrate", "game"])
+        self.assertEqual([sorted(line)[0] for line in second], ["aspect", "game"])
 
 
 class SessionTest(unittest.TestCase):
@@ -16,6 +32,11 @@ class SessionTest(unittest.TestCase):
         labels = [label for label, _, _ in script()]
         counts = [labels.count(move) for move in ("jump", "squat", "punch_left", "punch_right", "run")]
         self.assertEqual(counts, [10, 10, 12, 12, 5])
+        self.assertEqual(labels[-1], "end")
+
+    def test_jumps_script(self):
+        labels = [label for label, _, _ in jumps_script()]
+        self.assertEqual(labels.count("jump"), 36)
         self.assertEqual(labels[-1], "end")
 
     def test_waits_for_calibration_and_hints(self):
@@ -48,6 +69,16 @@ class ScoreTest(unittest.TestCase):
         self.assertEqual(len(result["misses"]), 2)
         self.assertFalse(evaluate.passes(result))
 
+
+    def test_quick_calls_answered_late(self):
+        calls = [(0, "jump"), (1.6, "jump"), (3.2, "squat"), (5.6, "end")]
+        moves = [Move("jump", 2.0), Move("jump", 3.6), Move("squat", 5.3)]
+        result = evaluate.score(calls, moves)
+        self.assertEqual((result["jumps"], result["squats"], result["extra_moves"]), (2, 1, 0))
+
+    def test_a_call_is_not_answered_for_ever(self):
+        result = evaluate.score([(0, "jump"), (10, "end")], [Move("jump", 4.5)])
+        self.assertEqual((result["jumps"], result["extra_moves"]), (0, 1))
 
     def test_punches_and_runs(self):
         calls = [(0, "punch_left"), (3, "punch_right"), (6, "run"), (14, "run_end"), (18, "end")]

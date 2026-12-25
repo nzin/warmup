@@ -8,6 +8,7 @@ extends Node
 ##   --difficulty=NAME   easy, medium (default) or hard
 ##   --keyboard          no camera
 ##   --players=N         1 or 2, instead of the number last chosen
+##   --record-play       the tracker saves your body points, to see why moves were missed
 ##   --flat              the flat track, as before the 3D one
 ##   --synthetic         a fake figure instead of the camera
 ##   --no-launch         do not start the tracker (run tracker/run.sh yourself)
@@ -62,6 +63,7 @@ var use_camera := true
 var launch_tracker := true
 var settings_path := "user://settings.cfg"
 var on_quit := Callable()  # called instead of quitting, if set
+var record_play := false  # the tracker saves what it sees, with what the song asked for
 
 var _songs: Array[Dictionary] = []
 var _row := Row.START  # the menu line selected
@@ -78,6 +80,7 @@ var _verdict_lefts := [0.0, 0.0]
 var _break_left := 0.0
 var _camera: CameraPlayer  # none when playing with the keyboard only
 var _by_camera := false  # this song is played with the body
+var _noted := 0  # moves asked for that the tracker has been told of
 var _offset_s := 0.0  # how late the camera sees moves, from the timing test
 var _go_left := 0.0
 var _lost := false  # paused until the camera sees the player again
@@ -141,6 +144,8 @@ func _ready() -> void:
 			tracker_args.append(arg)
 		elif arg == "--no-launch":
 			launch_tracker = false
+		elif arg == "--record-play":
+			record_play = true
 		elif arg.begins_with("--players="):
 			_players = clampi(arg.get_slice("=", 1).to_int(), 1, 2)
 		elif arg.begins_with("--song="):
@@ -164,6 +169,8 @@ func _ready() -> void:
 		_camera.players = _players
 		if _players == 2:
 			tracker_args.append_array(["--players", "2"])
+		if record_play:
+			tracker_args.append("--save-play")
 		_camera.start(tracker_args, launch_tracker)
 	_show_menu()
 	for index in _songs.size():
@@ -603,9 +610,26 @@ func _start_song() -> void:
 	for player in _lanes:
 		var judge := Judge.new(chart.events)
 		judge.late_s = LATE_S if _by_camera else 0.0
+		judge.windup_s = Judge.JUMP_WINDUP_S if _by_camera else 0.0
 		_judges.append(judge)
 	_begin_track("%s   %s" % [song.title, tr(difficulty)], stream, chart.bars)
+	_noted = 0
+	_note({"song": song.name, "difficulty": difficulty, "offset_s": _offset_s})
 	_show_scores()
+
+
+## Kept beside the body points, when the game is being saved.
+func _note(data: Dictionary) -> void:
+	if record_play and _by_camera:
+		_camera.note(data)
+
+
+## Each move as the song reaches it, to find it among the body points.
+func _note_due(t: float) -> void:
+	var events := _judges[0].events  # the same for both players
+	while _noted < events.size() and events[_noted].t <= t:
+		_note({"due": events[_noted].move, "at": events[_noted].t, "song_t": t})
+		_noted += 1
 
 
 func _show_scores() -> void:
@@ -700,6 +724,8 @@ func _process(delta: float) -> void:
 	if _by_camera:
 		_pause_while_away()
 	var t := _clock.time()
+	if not _timing and not _clock.is_paused():
+		_note_due(t)
 	for player in _lanes:
 		_follow_lane(player, t)
 	_follow_beats(t)
@@ -833,6 +859,7 @@ func _use_keyboard() -> void:
 		return
 	for judge in _judges:
 		judge.late_s = 0.0
+		judge.windup_s = 0.0
 	_figure.visible = false
 	if _lost:
 		_resume()
@@ -844,7 +871,14 @@ func _on_move(move: String, age_s: float, player: int) -> void:
 	var t := _clock.time() - age_s
 	_moves_seen += 1
 	if not _timing:
-		_show_verdict(player, _judges[player].press(move, t - _offset_s))
+		var judge := _judges[player]
+		var off := judge.lateness(move, t - _offset_s)
+		var verdict := judge.press(move, t - _offset_s)
+		# In Godot's log, to tell a move the camera missed from one that came too late.
+		print("MOVE player=%d %s at %.2f s, %+.2f s from due: %s" % [
+			player + 1, move, t - _offset_s, off, verdict if verdict else "not counted"])
+		_note({"move": move, "player": player, "song_t": t - _offset_s, "verdict": verdict})
+		_show_verdict(player, verdict)
 	elif move == "jump":
 		_jumps.append(t)
 		_flash_badge(0, tr("Jump"), VERDICT_COLORS.Perfect)
@@ -913,6 +947,11 @@ func _keep_result() -> void:
 		return judge.counts.Perfect + judge.counts.Good + judge.counts.Miss > 0)
 	if not played:
 		return
+	if _by_camera:
+		for player in _lanes:  # beside the MOVE lines: what was asked for
+			for event in _judges[player].events:
+				if event.verdict != "":
+					print("DUE player=%d %s at %.2f s: %s" % [player + 1, event.move, event.t, event.verdict])
 	var result := {"name": _songs[_selected].title, "counts": _judges[0].counts.duplicate(),
 		"moves": _judges[0].by_move()}
 	if _lanes == 2:  # the second player's, beside the first's

@@ -17,6 +17,7 @@ var _checks := 0
 
 func _init() -> void:
 	for test: Callable in [_hits_and_misses, _punches_and_runs, _waits_for_the_camera,
+			_jumps_have_a_wind_up,
 			_timing_test, _hand_holds, _results, _reads_a_chart, _rejects_bad_charts,
 			_highway_places_moves, _highway_shows_verdicts, _highway_bar_lines,
 			_every_text_is_translated, _translated,
@@ -79,10 +80,24 @@ func _waits_for_the_camera() -> void:
 	_check(judge.update(13.4) == ["Miss"], "a miss once it cannot come")
 
 
+func _jumps_have_a_wind_up() -> void:
+	var judge := _judge_of([[10.0, "jump"], [12.0, "squat"], [14.0, "jump"], [16.0, "jump"], [18.0, "jump"]])
+	judge.windup_s = Judge.JUMP_WINDUP_S
+	judge.late_s = 1.0
+	_check(judge.press("jump", 10.38) == "Perfect", "a jump dated after its wind-up is on time")
+	_check(judge.press("squat", 12.38) == "", "a squat has none")
+	_check(judge.press("jump", 14.58) == "Good", "and later still is good")
+	_check(judge.press("jump", 15.6) == "", "early is as strict as ever")
+	_check(judge.press("jump", 16.62) == "", "too late all the same")
+	_check(is_equal_approx(judge.lateness("jump", 16.62), 0.62), "how late, got %f" % judge.lateness("jump", 16.62))
+	_check(judge.update(19.5) == ["Miss", "Miss"], "the squat and the third jump")
+	_check(judge.update(19.65) == ["Miss"], "the last waits as long as its wind-up allows")
+
+
 func _timing_test() -> void:
 	var jumps: Array[float] = []
 	for index in 6:
-		jumps.append(TimingTest.click_time(index) + 0.2 + 0.01 * (index % 3))
+		jumps.append(TimingTest.click_time(index) + Judge.JUMP_WINDUP_S + 0.2 + 0.01 * (index % 3))
 	jumps.append(3.0)  # nearer no click than the answer to the first
 	var result := TimingTest.measure(jumps)
 	_check(result.count == 6 and is_equal_approx(result.offset_s, 0.21), "median lag, got %s" % result)

@@ -24,6 +24,7 @@ MIN_VISIBILITY = 0.5
 class Settings:
     calibration_s: float = 3.0
     room_below_hips: float = 0.7  # frame needed under the hips to squat into
+    above_frame: float = 0.25  # a jump may carry the shoulders this far out of the top
     smoothing_s: float = 0.05
 
     jump_rise: float = 0.2  # toe rises reach 0.13, real jumps 0.3 and more
@@ -83,9 +84,9 @@ class Body:
     torso: float
 
 
-def _visible(point):
+def _visible(point, above=0.0):
     x, y, visibility = point
-    return visibility >= MIN_VISIBILITY and 0.0 <= x <= 1.0 and 0.0 <= y <= 1.0
+    return visibility >= MIN_VISIBILITY and 0.0 <= x <= 1.0 and -above <= y <= 1.0
 
 
 def raised_hands(points):
@@ -108,9 +109,15 @@ def raised_hands(points):
     return "both" if len(up) == 2 else up[0] if up else "none"
 
 
-def measure(points, aspect):
-    """Middle of the shoulders and hips, in image heights. None if any is out of view."""
-    if len(points) != POINT_COUNT or not all(_visible(points[i]) for i in SHOULDERS + HIPS):
+def measure(points, aspect, above=0.0):
+    """Middle of the shoulders and hips, in image heights. None if any is out of view.
+
+    The shoulders may be `above` over the top of the picture, where the model still follows
+    them.
+    """
+    if len(points) != POINT_COUNT or not all(
+        _visible(points[i], above if i in SHOULDERS else 0.0) for i in SHOULDERS + HIPS
+    ):
         return None
     shoulder_x, shoulder_y = (sum(points[i][axis] for i in SHOULDERS) / 2 for axis in (0, 1))
     hip_x, hip_y = (sum(points[i][axis] for i in HIPS) / 2 for axis in (0, 1))
@@ -183,7 +190,9 @@ class Detector:
         """
         self.framing = framing(points, aspect, self.settings.room_below_hips)
         self.raised = raised_hands(points)
-        body = measure(points, aspect)
+        # To calibrate, all of them must be in the picture.
+        above = 0.0 if self.baseline is None else self.settings.above_frame
+        body = measure(points, aspect, above)
         if body is None:
             self._lose_sight(t)
             return []
@@ -250,7 +259,7 @@ class Detector:
         moves = []
 
         if rise < s.jump_floor:
-            if self._jump_t is not None and t - self._jump_t <= s.jump_air_s:
+            if self._jump_t is not None and t - self._jump_t <= s.jump_air_s and same_distance:
                 moves.append(Move("jump", self._jump_t))
                 self._landed_t = t
             self._jump_t = None
@@ -263,7 +272,9 @@ class Detector:
                 self._squatting = False
             else:
                 self._elevated = True
-        if self._jump_t is not None and (not same_distance or t - self._jump_t > s.jump_air_s):
+        # The distance is not checked in the air: arms swung up can make the torso look
+        # much longer there. Take-off and landing are checked.
+        if self._jump_t is not None and t - self._jump_t > s.jump_air_s:
             self._jump_t = None
             self._elevated = True
 

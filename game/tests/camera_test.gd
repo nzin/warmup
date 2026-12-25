@@ -24,6 +24,7 @@ var _calibrations := 0
 var _plan: Array[Dictionary] = []  # moves to make: {"t": song time, "move", "player"}
 var _tracked := 1  # how many the stand-in tracker numbers
 var _asked := []  # the numbers of players it was told
+var _notes: Array = []  # what it was told to write down
 var _phases := ["ready", "ready"]  # of two players
 var _raised_by_second := "none"
 var _settings := OS.get_temp_dir().path_join("warmup-camera-test.cfg")
@@ -32,6 +33,7 @@ var _settings := OS.get_temp_dir().path_join("warmup-camera-test.cfg")
 func _init() -> void:
 	DirAccess.remove_absolute(_settings)
 	_game.launch_tracker = false
+	_game.record_play = true
 	_game.on_quit = func() -> void: _quits += 1
 	_game.settings_path = _settings
 	_udp.set_dest_address("127.0.0.1", TrackerLink.PORT)
@@ -54,6 +56,8 @@ func _process(_delta: float) -> bool:
 		elif command is Dictionary and command.get("type") == "players":
 			_tracked = int(command.count)
 			_asked.append(_tracked)
+		elif command is Dictionary and command.get("type") == "note":
+			_notes.append(command.note)
 	for player in _tracked:
 		var pose := {"type": "pose", "age_ms": 40, "found": true, "visible": true, "framing": "ok",
 			"phase": _phase, "progress": 0.5, "raised": _raised, "aspect": 1.78, "points": []}
@@ -66,7 +70,9 @@ func _process(_delta: float) -> bool:
 		var t: float = _game._clock.time()
 		while not _plan.is_empty() and t >= _plan[0].t + OFFSET_S + AGE_S:
 			var made: Dictionary = _plan.pop_front()
-			var move := {"type": "move", "move": made.move, "age_ms": roundi((t - made.t - OFFSET_S) * 1000)}
+			# Like the tracker, which dates a jump once its wind-up is over.
+			var dated: float = made.t + OFFSET_S + (Game.Judge.JUMP_WINDUP_S if made.move == "jump" else 0.0)
+			var move := {"type": "move", "move": made.move, "age_ms": roundi((t - dated) * 1000)}
 			if _tracked == 2:
 				move.player = made.get("player", 0)
 			_send(move)
@@ -140,6 +146,12 @@ func _run() -> void:
 	_check(await _until(func() -> bool: return _game._clock.time() > last + 2.0, last + 10.0), "plays on")
 	for event: Dictionary in asked:
 		_check(event.verdict == "Perfect", "%s on time, reported late: '%s'" % [event.move, event.verdict])
+	var noted := func(key: String) -> Array:
+		return _notes.filter(func(data: Dictionary) -> bool: return data.has(key))
+	_check(noted.call("song").size() == 1, "saving the game: the song is noted")
+	_check(noted.call("due").size() >= 2 and noted.call("due")[0].due == asked[0].move
+		and is_equal_approx(noted.call("due")[0].at, asked[0].t), "each move as it comes")
+	_check(noted.call("move").size() == 2 and noted.call("move")[0].verdict == "Perfect", "and each one seen")
 
 	# Walking away stops the music until calibrated again.
 	_phase = "framing"

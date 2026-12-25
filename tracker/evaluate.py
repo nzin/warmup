@@ -13,6 +13,7 @@ PUNCH_TARGET, RUN_TARGET = 16 / 20, 4 / 5
 DECOY_JUMPS_ALLOWED = DECOY_PUNCHES_ALLOWED = 2
 SETTLE_S = 1.5  # after "stand still" or "run", time to actually do it
 RUN_SHARE = 0.6  # of the rest of a run call spent running
+ANSWER_S = 4.0  # a call may be answered this late: after the next call, if they come quickly
 CALLED = {"jump": "jump", "squat": "squat", "punch_left": "punch", "punch_right": "punch"}
 PLURAL = {"jump": "jumps", "squat": "squats", "punch": "punches"}
 
@@ -31,8 +32,22 @@ def replay(lines):
     return calls, moves, running
 
 
+def answers(calls, moves):
+    """The move answering each call, by the call's number, and the moves answering none."""
+    taken, free = {}, sorted(moves, key=lambda move: move.t)
+    for number, (start, label) in enumerate(calls, 1):
+        for move in free:
+            if label in CALLED and move.name == label and start <= move.t < start + ANSWER_S:
+                taken[number] = move
+                free.remove(move)
+                break
+    return taken, free
+
+
 def score(calls, moves, running=()):
-    """Each call owns the moves dated between it and the next call."""
+    """Each call takes the first move of its kind that follows it. What is left over belongs
+    to the call it came after."""
+    taken, free = answers(calls, moves)
     result = {
         "squats": 0, "squat_calls": 0, "jumps": 0, "jump_calls": 0,
         "punches": 0, "punch_calls": 0, "runs": 0, "run_calls": 0,
@@ -43,7 +58,7 @@ def score(calls, moves, running=()):
     }
     ends = [t for t, _ in calls[1:]] + [float("inf")]
     for number, ((start, label), end) in enumerate(zip(calls, ends), 1):
-        found = [move.name for move in moves if start <= move.t < end]
+        found = [move.name for move in free if start <= move.t < end]
         ran = [now for t, now in running if start + SETTLE_S <= t < end]
         if label == "run":
             result["run_calls"] += 1
@@ -58,15 +73,14 @@ def score(calls, moves, running=()):
         if label in CALLED:
             group = CALLED[label]
             result[f"{group}_calls"] += 1
-            if label in found:
+            if number in taken:
                 result[PLURAL[group]] += 1
-                found.remove(label)
             else:
                 result["misses"].append((number, start, label, found[:]))
             result["extra_moves"] += len(found)
         elif label == "still_start":
             result["still_false"] += sum(
-                start + SETTLE_S <= move.t < end for move in moves
+                start + SETTLE_S <= move.t < end for move in free
             )
         elif label.startswith("decoy:"):
             result["decoy_jumps"] += found.count("jump")

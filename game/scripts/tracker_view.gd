@@ -3,6 +3,7 @@ extends Node
 ##
 ## Options, given after "--" on the command line:
 ##   --record           spoken session that saves your body points (no video)
+##   --jumps            with --record: a session of jumps only
 ##   --duo              try the tracker with two players side by side
 ##   --synthetic        fake figure, no camera
 ##   --no-launch        do not start the tracker (run tracker/run.sh yourself)
@@ -51,7 +52,7 @@ func _ready() -> void:
 	var tracker_args := PackedStringArray()
 	var launch := true
 	for arg in OS.get_cmdline_user_args():
-		if arg == "--synthetic" or arg == "--record" or arg == "--quiet":
+		if arg in ["--synthetic", "--record", "--jumps", "--quiet"]:
 			tracker_args.append(arg)
 		elif arg == "--duo":
 			_players = 2
@@ -110,6 +111,8 @@ func _build_screen() -> void:
 	_cue.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_cue.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	_cue.add_theme_font_size_override("font_size", 72)
+	if _players > 1:
+		_cue.offset_bottom = -150  # above the frame rate and the counts
 
 
 ## A label across the screen, or with two players, across that player's half.

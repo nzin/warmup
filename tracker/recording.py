@@ -20,11 +20,37 @@ class Writer:
     def call(self, t, label):
         self._write({"t": round(t, 4), "call": label})
 
+    def event(self, t, data):
+        self._write({"t": round(t, 4), **data})
+
     def _write(self, line):
         self._file.write(json.dumps(line, separators=(",", ":")) + "\n")
 
     def close(self):
         self._file.close()
+
+
+class PlayLog:
+    """A real game as the tracker saw it, to replay the detector on: a file for each player."""
+
+    def __init__(self, path):
+        self.path = path
+        self._writers = []
+
+    def frame(self, player, t, points, aspect, world=()):
+        while len(self._writers) <= player:  # the second file starts with the second player
+            number = len(self._writers) + 1
+            name = self.path.name if number == 1 else f"{self.path.stem}-p{number}.jsonl"
+            self._writers.append(Writer(self.path.with_name(name)))
+        self._writers[player].frame(t, points, aspect, world)
+
+    def event(self, t, data):
+        for writer in self._writers:
+            writer.event(t, data)
+
+    def close(self):
+        for writer in self._writers:
+            writer.close()
 
 
 def read(path):

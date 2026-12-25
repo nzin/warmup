@@ -70,7 +70,7 @@ Make each move as its shape reaches the white line:
 | Purple glove, on the right | Punch with your right arm, towards the camera |
 | Teal strip with arrowheads | Run on the spot while it crosses the line |
 
-For a punch, start with your fists low in front of you or by your shoulders, then send one quickly towards the camera at shoulder height, and bring it back. Run with a bounce: the camera reads it from your shoulders and hips. Jumps, squats and punches are perfect within 150 ms, good within 350 ms; the verdict shows about a second later, because a jump is only sure once you land. A run is scored by how much of it you spent running. On hard, moves come about twice as close together as on medium. If you leave the picture, the music waits for you. The songs of the mix follow one another.
+For a punch, start with your fists low in front of you or by your shoulders, then send one quickly towards the camera at shoulder height, and bring it back. Run with a bounce: the camera reads it from your shoulders and hips. Jumps, squats and punches are perfect within 150 ms, good within 350 ms, and a jump may be another 250 ms late, because the camera sees it only once you leave the ground, after your knees have bent; the verdict shows about a second later, because a jump is only sure once you land. A run is scored by how much of it you spent running. On hard, moves come about twice as close together as on medium. If you leave the picture, the music waits for you. The songs of the mix follow one another.
 
 **To stop,** hold both hands up for 3 s during a song. The results show each song played, how many moves were perfect, good and missed, and the share you hit of each kind. They also come up after the last song of the mix. Raise both hands to get back to the menu.
 
@@ -87,6 +87,10 @@ The camera has not yet been tried with two real people.
 ### Timing test
 
 Press T in the menu and jump on each of the eight clicks. The game measures how late it sees your jumps, camera and speakers included, and corrects for it from then on. Do it once, and again if you change speakers or headphones.
+
+Godot's log (`logs/godot.log`, beside `tracker.log`) lists each move the camera saw in a song with how far it was from when it was asked for, and each move asked for with its verdict.
+
+If moves are missed, play with `make record-play`: the tracker then also saves your body points, with what each song asked for, in `tracker/recordings/plays/` (kept out of git, about 2 MB a minute for each player, never any video). Replaying them shows what the camera saw.
 
 ## Camera tracker screen
 
@@ -141,6 +145,8 @@ make record
 ```
 
 Step back and follow the spoken calls, one move for each call. The body points (no video) are saved in `tracker/recordings/`, which git ignores. Score a session against the milestone targets with:
+
+`make record-jumps` records a two-minute session of jumps only, alone, in quick succession and after other moves, to find why some are missed. `make record-jumps PLAYERS=2` records two players at once, a file each.
 
 ```bash
 cd tracker && uv run python evaluate.py recordings/*.jsonl

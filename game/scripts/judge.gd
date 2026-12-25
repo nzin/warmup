@@ -4,6 +4,9 @@ extends RefCounted
 
 const PERFECT_S := 0.15
 const GOOD_S := 0.35
+# The camera dates a jump at take-off, a third of a second after the knees start to bend,
+# where a squat is dated as soon as the body is down. So a jump may be this much later.
+const JUMP_WINDUP_S := 0.25
 const RUN_SETTLE_S := 1.2  # running is only seen after a few steps: not counted
 const PERFECT_RUN := 0.7  # runs: share of the rest spent running
 const GOOD_RUN := 0.4
@@ -13,6 +16,7 @@ const Chart := preload("res://scripts/chart.gd")
 var events: Array[Dictionary] = []  # the chart's, each with its "verdict" ("" until judged)
 var counts := {"Perfect": 0, "Good": 0, "Miss": 0}
 var late_s := 0.0  # a move may be reported this long after its window has closed
+var windup_s := 0.0  # JUMP_WINDUP_S for the camera; a key has none
 
 var _next := 0  # the first event that may still be waiting
 
@@ -30,9 +34,24 @@ func press(move: String, t: float) -> String:
 		var event := events[index]
 		if event.t > t + GOOD_S:
 			break
-		if event.verdict == "" and event.move == move and absf(t - event.t) <= GOOD_S:
-			return _give(event, "Perfect" if absf(t - event.t) <= PERFECT_S else "Good")
+		if event.verdict != "" or event.move != move:
+			continue
+		var off: float = t - event.t
+		if move == "jump" and off > 0.0:
+			off = maxf(off - windup_s, 0.0)
+		if absf(off) <= GOOD_S:
+			return _give(event, "Perfect" if absf(off) <= PERFECT_S else "Good")
 	return ""
+
+
+## Seconds from the nearest time this move was asked for to time t, late being positive.
+## INF if it was never asked for.
+func lateness(move: String, t: float) -> float:
+	var nearest := INF
+	for event in events:
+		if event.move == move and absf(t - event.t) < absf(nearest):
+			nearest = t - event.t
+	return nearest
 
 
 ## What was seen at time t: was the player running?
@@ -56,7 +75,7 @@ func update(t: float) -> Array[String]:
 				if t <= event.t + event.dur + late_s:
 					break
 				settled.append(_give(event, _held(event)))
-			elif t <= event.t + GOOD_S + late_s:
+			elif t <= event.t + GOOD_S + late_s + (windup_s if event.move == "jump" else 0.0):
 				break
 			else:
 				settled.append(_give(event, "Miss"))

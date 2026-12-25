@@ -12,7 +12,7 @@ CUTS := 3:14.6 5:55.55 9:53.9 13:23.65 15:54.6 17:55.55 21:14.2 24:58.1 27:32.45
 # "open" rather than the binary, so that macOS asks Godot for the camera, not the terminal.
 OPEN = open -n -a "$(APP)" --args --path "$(CURDIR)/game"
 
-.PHONY: run keyboard tracker duo record setup songs test help
+.PHONY: run keyboard tracker duo record record-jumps record-play setup songs test help
 
 run: setup  ## Play, in full screen, with the camera (default)
 	$(OPEN)
@@ -28,6 +28,12 @@ duo: setup  ## Try the camera tracker with two players side by side
 
 record: setup  ## Record the body points of a spoken session, to tune the detection
 	$(OPEN) -- --record
+
+record-jumps: setup  ## The same for jumps only; PLAYERS=2 records two
+	$(OPEN) -- --record --jumps $(if $(filter 2,$(PLAYERS)),--duo)
+
+record-play: setup  ## Play, saving your body points to see why moves are missed
+	$(OPEN) -- --record-play
 
 setup: $(TRACKER) $(MODEL)  ## Install the tracker and download its model, if missing
 
@@ -54,4 +60,4 @@ test: $(TRACKER)  ## Run every test (close the game first)
 	$(GODOT) --headless --path game -s tests/camera_test.gd
 
 help:  ## List the targets
-	@grep -E '^[a-z]+:.*##' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/'
+	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/'

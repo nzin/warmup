@@ -67,6 +67,11 @@ func start(tracker_args: PackedStringArray, launch: bool) -> void:
 		_fail("Tracker not installed. Run \"uv sync\" in the tracker folder.")
 
 
+## Something for the tracker to write down, when it saves the game.
+func note(data: Dictionary) -> void:
+	_link.send({"type": "note", "note": data})
+
+
 ## Forget where the players stood, ready for a new start.
 func calibrate() -> void:
 	var ask := false

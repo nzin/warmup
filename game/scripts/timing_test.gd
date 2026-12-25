@@ -2,6 +2,7 @@ extends RefCounted
 ## "Jump on each click": measures how far behind the music the camera sees your jumps,
 ## which covers the camera's delay, the speakers' and your own habit.
 
+const Judge := preload("res://scripts/judge.gd")
 const CLICKS := 8
 const FIRST_S := 4.0
 const EVERY_S := 2.0
@@ -38,7 +39,8 @@ static func click_track() -> AudioStreamWAV:
 	return stream
 
 
-## From the times jumps were seen: {"count": clicks answered, "offset_s": the median lag}.
+## From the times jumps were seen: {"count": clicks answered, "offset_s": the median lag,
+## less the wind-up that the judge allows a jump anyway}.
 ## Without enough answers there is no "offset_s".
 static func measure(jumps: Array[float]) -> Dictionary:
 	var lags: Array[float] = []
@@ -54,5 +56,5 @@ static func measure(jumps: Array[float]) -> Dictionary:
 		lags.sort()
 		var middle := lags.size() / 2
 		var median := lags[middle] if lags.size() % 2 else (lags[middle - 1] + lags[middle]) / 2.0
-		result.offset_s = clampf(median, -0.2, 0.6)
+		result.offset_s = clampf(median - Judge.JUMP_WINDUP_S, -0.2, 0.6)
 	return result
