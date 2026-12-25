@@ -9,6 +9,8 @@ const BONES: Array[Vector2i] = [
 	Vector2i(27, 29), Vector2i(29, 31), Vector2i(28, 30), Vector2i(30, 32),
 ]
 const MIN_VISIBILITY := 0.5
+const READY := Color("4ade80")  # the tracker sees this body well
+const WAITING := Color("fbbf24")  # it does not, yet
 
 var numbered := false  # write each player's number over their head
 
@@ -20,7 +22,7 @@ func show_pose(pose: Dictionary) -> void:
 	_aspect = pose.get("aspect", _aspect)
 	var is_ready: bool = pose.get("visible", false) and pose.get("phase", "") == "ready"
 	_people[int(pose.get("player", 0))] = {
-		"points": pose.get("points", []), "color": Color("4ade80") if is_ready else Color("fbbf24")}
+		"points": pose.get("points", []), "color": READY if is_ready else WAITING}
 	queue_redraw()
 
 

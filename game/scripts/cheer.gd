@@ -9,6 +9,8 @@ const EVERY := 20  # past the last of them, again at each of these
 const BROKE := -1  # a long combo lost: a kind word
 const MOURNED := 10  # the shortest combo worth one
 const SECONDS := {BROKE: 1.2, 1: 1.0, 2: 1.5, 3: 2.0, 4: 2.4}
+const CROWD := preload("res://sounds/crowd_cheer.wav")  # see sounds/CREDITS.md
+const CROWD_DB := -6.0  # under the music
 const COLORS := [Color("f472b6"), Color("38bdf8"), Color("facc15"), Color("a78bfa"), Color("4ade80")]
 
 
@@ -32,9 +34,15 @@ func words(combo: int) -> String:
 	return tr("Unstoppable! ×%d") % combo
 
 
+var _crowd := AudioStreamPlayer.new()  # cheers the big ones
+
+
 func _init() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_crowd.stream = CROWD
+	_crowd.volume_db = CROWD_DB
+	add_child(_crowd, false, Node.INTERNAL_MODE_BACK)  # not one of the messages
 
 
 ## After a move of one of `lanes` players, whose combo went from `before` to `combo`.
@@ -53,7 +61,14 @@ func follow(player: int, before: int, combo: int, lanes: int) -> int:
 	show.two = lanes == 2
 	add_child(show)
 	show.start(tr("Keep going!") if lost else words(combo))
+	if level >= 3 and is_inside_tree():
+		_crowd.play()
 	return level
+
+
+## Whether the crowd is cheering.
+func cheering() -> bool:
+	return _crowd.playing
 
 
 ## What a player is being told, or "".
@@ -65,6 +80,7 @@ func said(player: int) -> String:
 
 
 func clear() -> void:
+	_crowd.stop()
 	for show in get_children():
 		_drop(show)
 

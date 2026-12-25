@@ -6,7 +6,7 @@ A camera-driven rhythm fitness game. See [PLAN.md](PLAN.md). Current state: all 
 
 Taken with the fake figure in place of the camera; the moves and scores are made up.
 
-![Playing: the 3D track, the card of the next move, the verdict, the combo count and what the camera sees](docs/screenshots/play.png)
+![Playing: the 3D track, the card of the next move, the verdict, the combo count and the neon figure that copies you](docs/screenshots/play.png)
 
 | | |
 |---|---|
@@ -39,7 +39,7 @@ make
 
 `make keyboard` plays without the camera, `make tracker` shows the tracker screen, and `make help` lists the other targets.
 
-The game opens in full screen. Allow camera access when macOS asks. Step back until your shoulders and hips show, with room below your hips to squat. A small figure at the top right shows what the camera sees.
+The game opens in full screen. Allow camera access when macOS asks. Step back until your shoulders and hips show, with room below your hips to squat. A neon silhouette in the corner copies you, with a short trail of light behind what moves: pink for the first player, blue for the second, and amber while the camera is not ready.
 
 The menu has six lines:
 
@@ -72,7 +72,9 @@ Make each move as its shape reaches the white line:
 
 For a punch, start with your fists low in front of you or by your shoulders, then send one quickly towards the camera at shoulder height, and bring it back. Run with a bounce: the camera reads it from your shoulders and hips. Jumps, squats and punches are perfect within 150 ms, good within 350 ms, and a jump may be another 250 ms late, because the camera sees it only once you leave the ground, after your knees have bent; the verdict shows about a second later, because a jump is only sure once you land. A run is scored by how much of it you spent running. On hard, moves come about twice as close together as on medium. If you leave the picture, the music waits for you. The songs of the mix follow one another.
 
-A combo of 5, 10, 20 and 40 moves in a row earns a message, louder each time: from 20 the background flashes to the beat, and 40 brings confetti and a mirror ball. Past 40 there is one every 20 moves, and losing a combo of 10 or more gets a "Keep going!".
+A combo of 5, 10, 20 and 40 moves in a row earns a message, louder each time: from 20 the background flashes to the beat, and 40 brings confetti and a mirror ball. Past 40 there is one every 20 moves, and losing a combo of 10 or more gets a "Keep going!". From 20, a crowd cheers too.
+
+Each song of the mix has its own colours behind the track, and the longer the combo, the livelier the background: brighter and more spotlights, more lit windows. The crowd is a public domain (CC0) recording; see [its source](game/sounds/CREDITS.md).
 
 **To stop,** hold both hands up for 3 s during a song. The results show each song played, how many moves were perfect, good and missed, and the share you hit of each kind. They also come up after the last song of the mix. Raise both hands to get back to the menu.
 

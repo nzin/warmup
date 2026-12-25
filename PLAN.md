@@ -201,3 +201,94 @@ A highway running into the distance, as in Guitar Hero, in place of the flat lan
 ## Not in the first version
 
 More moves (lunges, side steps, arm raises), more than two players, an in-game chart editor, mobile or web builds.
+
+## Next version: a more appealing game
+
+Planned 2026-12-25. Milestone 12 is built, the rest is not. The order puts fairness first, then reasons to come back, then variety and looks.
+
+| # | Deliverable | Effort | Done when |
+|---|---|---|---|
+| 6 | Fair punches | Small to medium | A recorded game has at most one real punch marked missed |
+| 7 | Stars, best scores and a winner | Small | A song ends with stars, and "New record!" when you beat your best |
+| 8 | Workout log | Small to medium | The results screen shows today's totals and the days in a row |
+| 9 | Sessions with a warm-up and a cool-down | Medium | A short, a medium and a full session can be chosen, each ending gently |
+| 10 | New moves: dodge and hands up | Large | 9 of 10 of each detected in a recorded game, with no false dodge |
+| 11 | Team mode | Small | Two players share one combo |
+| 12 | Spectacle | Medium | A neon silhouette copies you, each song has its own colours, the crowd cheers |
+
+Milestones 7, 8, 11 and 12 do not depend on the camera work and can be taken in any order.
+
+### 6. Fair punches
+
+The game of 2026-12-25 at 10:59 marked 8 punches as missed. It is saved in `tracker/recordings/plays/`.
+
+1. Replay it and sort the misses: not thrown, thrown but not seen, or seen but outside the time window.
+2. Change only what the replay shows to be wrong, in `detector.py` or `judge.gd`.
+3. Check every recording for new false punches, then play one game.
+
+### 7. Stars, best scores and a winner
+
+- **Stars** from the share of points, a perfect counting 1 and a good 0.5: 5 stars from 95 %, 4 from 85 %, 3 from 70 %, 2 from 50 %, else 1.
+- **Best score** for each song and level, in `user://scores.cfg`. Camera and keyboard are kept apart.
+- **Two players:** bests are kept by place (left or right), since the game does not know who stands there. The song ends by naming the winner, or a draw.
+- Shown in the break between two songs and in `results_view.gd`. A skipped song sets no record.
+
+### 8. Workout log
+
+- One line for each session in `user://log.jsonl`: date, minutes of music played with the camera, and jumps, squats, punches and seconds of running that counted.
+- The results screen adds today's totals and the number of days in a row.
+- It stays on this Mac. Keyboard play is not logged.
+- The counts are of moves the camera saw, so they are only as good as milestone 6.
+
+### 9. Sessions with a warm-up and a cool-down
+
+The mix already builds up and winds down, from "01 Arrival" through "08 Peak" to "13 Slow Finish". Songs are kept whole.
+
+| Session | Songs | About |
+|---|---|---|
+| Short | 01, 06, 13 | 8 min |
+| Medium | 01, 03, 05, 08, 13 | 16 min |
+| Full | all 13 | 40 min |
+
+- A new menu line, "Session". Choosing a single song stays possible.
+- Cool-down songs get gentle charts: `make_chart.py` gains an option for squats and punches only, at the calm pace (`chart.py`).
+
+### 10. New moves: dodge and hands up
+
+| Move | How the camera sees it | On the track |
+|---|---|---|
+| Dodge left or right | Shoulders and hips shift sideways from where you were calibrated, then come back | A wall over half the lane |
+| Hands up | Both hands raised, as the menus already read them | A bar with two hands, in loud parts |
+
+1. Show each move's look on the track, with keys for keyboard play.
+2. Record a game for each, then set the thresholds on the recordings, as for jumps.
+3. Add the moves to the charts only once they are detected reliably.
+
+Risks:
+- In two-player mode a dodge may bring the players close enough to swap places (`seats.py`).
+- You stand near the top of the picture, so raised hands may leave it.
+- Holding both hands up for 3 s stops a song, so the move must be short.
+- The chart generator knows loud and quiet, not where a chorus is. A chart can be edited by hand for that.
+
+### 11. Team mode
+
+A menu choice with two players: **versus** or **team**. In team mode the combo is shared, a miss by either breaks it, and the messages at 5, 10, 20 and 40 address both.
+
+### 12. Spectacle
+
+- **Neon silhouette** in place of the stick figure, drawn from the same points, one colour for each player, with a light trail. Chosen over a disco dancer, neon tubes and a little robot.
+- **Colours for each song** in the backdrop, livelier as the combo grows. The track and the words must stay the brightest things.
+- **Crowd cheer** at 20 and 40, under 3 s and quieter than the music. The sound must be one we made or are free to publish, as the repository is public.
+
+Status 2026-12-25: built, and tried with the fake figure and with saved games, not yet in a live game. The cheer is a CC0 recording cut to 2.6 s (`game/sounds/CREDITS.md`), in place of a synthesized one. The tracker screen (`make tracker`) keeps the stick figure, which shows the tracked points as they are.
+
+### Later
+
+Calorie estimates. From a camera and no body weight they would be a rough guess.
+
+### To decide
+
+| Question | Suggestion |
+|---|---|
+| Should players have names? | Not at first: keep bests by place |
+| Are whole songs fine for session lengths? | Yes: 8, 16 and 40 minutes instead of exact times |

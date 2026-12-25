@@ -11,6 +11,9 @@ const CameraPlayer := preload("res://scripts/camera_player.gd")
 const Texts := preload("res://scripts/texts.gd")
 const SongClock := preload("res://scripts/song_clock.gd")
 const Cheer := preload("res://scripts/cheer.gd")
+const Backdrop := preload("res://scripts/backdrop.gd")
+const Cheers := preload("res://sounds/crowd_cheer.wav")
+const Silhouette := preload("res://scripts/silhouette.gd")
 
 var _failures := 0
 var _checks := 0
@@ -18,7 +21,7 @@ var _checks := 0
 
 func _init() -> void:
 	for test: Callable in [_hits_and_misses, _punches_and_runs, _waits_for_the_camera,
-			_jumps_have_a_wind_up, _combo_milestones,
+			_jumps_have_a_wind_up, _combo_milestones, _song_colours, _silhouette_trail, _crowd_cheer,
 			_timing_test, _hand_holds, _results, _reads_a_chart, _rejects_bad_charts,
 			_highway_places_moves, _highway_shows_verdicts, _highway_bar_lines,
 			_every_text_is_translated, _translated,
@@ -108,6 +111,50 @@ func _combo_milestones() -> void:
 	_check(cheer.words(20) == "Popotin en feu !", "in French")
 	TranslationServer.set_locale("en")
 	cheer.free()
+
+
+func _song_colours() -> void:
+	var backdrop := Backdrop.new()
+	var hues := []
+	for number in range(1, 14):
+		backdrop.song("warmup-%02d" % number)
+		hues.append(snappedf(backdrop._hue_goal, 0.001))
+	var seen := {}
+	for hue: float in hues:
+		seen[hue] = true
+	_check(seen.size() == 13, "a colour for each song of the mix, got %s" % [hues])
+	backdrop.song("another tune")
+	var first: float = backdrop._hue_goal
+	backdrop.song("")
+	_check(backdrop._hue_goal == 0.0, "the usual colours with no song")
+	backdrop.song("another tune")
+	_check(backdrop._hue_goal == first, "another song keeps its own")
+	backdrop.free()
+
+
+func _crowd_cheer() -> void:
+	_check(Cheers.get_length() > 1.0 and Cheers.get_length() < 3.0,
+		"a short cheer, got %.1f s" % Cheers.get_length())
+
+
+func _silhouette_trail() -> void:
+	var figure := Silhouette.new()
+	var points := []
+	for index in 33:
+		points.append([0.5, 0.5, 1.0])
+	var seen := {"points": points, "visible": true, "phase": "ready", "player": 1}
+	figure.show_pose(seen)
+	figure.show_pose(seen)
+	_check(figure._trails[1].size() == 2, "the silhouette remembers where it was")
+	OS.delay_msec(int(Silhouette.TRAIL_S * 1000) + 50)
+	figure.show_pose(seen)
+	_check(figure._trails[1].size() == 1, "but not for long")
+	figure.show_pose({"points": [], "player": 1})
+	_check(figure._trails[1].is_empty(), "and not once it is gone")
+	figure.show_pose(seen)
+	figure.clear()
+	_check(figure._trails.is_empty() and figure._people.is_empty(), "clear forgets everyone")
+	figure.free()
 
 
 func _timing_test() -> void:

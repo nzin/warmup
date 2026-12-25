@@ -24,7 +24,7 @@ const TrackView := preload("res://scripts/track_view.gd")
 const HighwayView := preload("res://scripts/highway_view.gd")
 const CameraPlayer := preload("res://scripts/camera_player.gd")
 const TimingTest := preload("res://scripts/timing_test.gd")
-const StickFigure := preload("res://scripts/stick_figure.gd")
+const Silhouette := preload("res://scripts/silhouette.gd")
 const HandHold := preload("res://scripts/hand_hold.gd")
 const ResultsView := preload("res://scripts/results_view.gd")
 const Texts := preload("res://scripts/texts.gd")
@@ -57,6 +57,7 @@ const NEXT_S := 2.5  # the card shows a move this long before it is due
 const DUE_S := 0.35  # and lights up this long before
 const COMBO_FROM := 3  # hits in a row before they are counted on screen
 const PARTY_S := 4.0  # the background flashes this long for a big combo
+const LIVELIEST := 40.0  # the combo at which the background is at its liveliest
 
 enum Row { START, PLAYERS, LEVEL, MUSIC, LANGUAGE, EXIT }  # the menu's lines
 
@@ -118,7 +119,7 @@ var _scores: Array[Label] = []
 var _verdicts: Array[Label] = []
 var _message := Label.new()
 var _progress := ColorRect.new()
-var _figure := StickFigure.new()
+var _figure := Silhouette.new()  # copies the player
 var _hint := Label.new()
 var _hold_bar := ColorRect.new()
 var _results_view := ResultsView.new()
@@ -427,6 +428,9 @@ func _set_state(state: String) -> void:
 	if not on_track:  # between two songs of the mix, let it finish
 		_cheer.clear()
 		_backdrop.party(0.0)
+		_backdrop.energy(0.0)
+	if state == "menu":
+		_backdrop.song("")
 	var lift := TWO_HINT_PX if _lanes == 2 else 0  # the hint takes a second line
 	_how_to.offset_top = -274 - lift
 	_how_to.offset_bottom = -82 - lift
@@ -622,6 +626,7 @@ func _start_song() -> void:
 	_begin_track("%s   %s" % [song.title, tr(difficulty)], stream, chart.bars)
 	_noted = 0
 	_note({"song": song.name, "difficulty": difficulty, "offset_s": _offset_s})
+	_backdrop.song(song.name)
 	_show_scores()
 
 
@@ -654,6 +659,7 @@ func _show_verdict(player: int, verdict: String) -> void:
 	_flash_badge(player, tr(verdict), VERDICT_COLORS[verdict])
 	if _cheer.follow(player, before, _combos[player], _lanes) >= 3:
 		_backdrop.party(PARTY_S)
+	_backdrop.energy(float(_combos.slice(0, _lanes).max()) / LIVELIEST)
 	_show_scores()
 
 

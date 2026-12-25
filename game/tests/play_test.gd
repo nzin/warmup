@@ -100,9 +100,12 @@ func _long_combo() -> void:
 	_check(_game._cheer.said(0) == "", "nothing at 4")
 	_game._show_verdict(0, "Perfect")
 	_check(_game._cheer.said(0) == "WARMING UP!", "at 5, got " + _game._cheer.said(0))
+	_check(not _game._cheer.cheering(), "no crowd for a small one")
 	_game._combos[0] = 39
 	_game._show_verdict(0, "Good")
 	_check(_game._cheer.said(0) == "CROSSFIT LEGEND!", "at 40, got " + _game._cheer.said(0))
+	_check(_game._cheer.cheering(), "the crowd cheers")
+	_check(_game._backdrop._energy_goal == 1.0, "and the backdrop is at its liveliest")
 	await _wait(3.0)
 	_check(_game._cheer.said(0) == "" and _game._cheer.get_child_count() == 0, "gone when its time is up")
 	_game._combos[0] = 9
@@ -193,6 +196,8 @@ func _run() -> void:
 	await _tap(KEY_ESCAPE)
 	_check(_game._state == "menu", "escape: back to the menu")
 	_check(_game._cheer.said(0) == "", "with no message left over")
+	_check(not _game._cheer.cheering() and _game._backdrop._energy_goal == 0.0
+		and _game._backdrop._hue_goal == 0.0, "and the crowd quiet, the backdrop as usual")
 
 	# The last song of the mix, skipped after one hit, ends in the results.
 	var last: int = 0
