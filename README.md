@@ -2,6 +2,19 @@
 
 A camera-driven rhythm fitness game. See [PLAN.md](PLAN.md). Current state: all five milestones are built. Playing with your body, hands-free, has so far been tested with a fake figure and a scripted player only.
 
+## Screenshots
+
+Taken with the fake figure in place of the camera; the moves and scores are made up.
+
+![Playing: the 3D track, the card of the next move, the verdict, the combo count and what the camera sees](docs/screenshots/play.png)
+
+| | |
+|---|---|
+| ![The menu](docs/screenshots/menu.png) | ![The moves, shown while you get into place](docs/screenshots/get-ready.png) |
+| The menu | Every move, shown while you get into place |
+| ![The results](docs/screenshots/results.png) | |
+| The results | |
+
 ## Setup
 
 Needs Godot 4.8 and `uv`, on macOS. From the repository root, `make setup` runs the two commands below, and `make` runs it for you the first time.

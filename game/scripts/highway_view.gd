@@ -14,7 +14,8 @@ const LABEL_AT := Vector3(2.35, 1.2, 0)
 const SIGN_LABEL_AT := Vector3(2.35, 1.6, 0)  # clear of the stick figure when it waits on the line
 const Chart := preload("res://scripts/chart.gd")
 const GLOVE_X := 0.9  # punches come down their own side of the lane
-const BACKGROUND := Color("0b1020")
+const FOG := Color("1b0f36")  # the backdrop just under its horizon
+const Style := preload("res://scripts/style.gd")
 
 var events: Array[Dictionary] = []:  # from the judge, with verdicts
 	set(value):
@@ -134,11 +135,11 @@ static func _divide(starts: Array[float]) -> Array[Vector2]:
 
 func _build_stage() -> void:
 	var environment := Environment.new()
-	environment.background_mode = Environment.BG_COLOR
-	environment.background_color = BACKGROUND
+	environment.background_mode = Environment.BG_CANVAS  # the backdrop shows behind
+	environment.background_canvas_max_layer = -1
 	environment.fog_enabled = true  # the far end melts into the dark
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
-	environment.fog_light_color = BACKGROUND
+	environment.fog_light_color = FOG
 	environment.fog_depth_begin = 20.0
 	environment.fog_depth_end = 44.0
 	var world_environment := WorldEnvironment.new()
@@ -153,12 +154,19 @@ func _build_stage() -> void:
 
 	var long := LENGTH + 12.0
 	var middle := -LENGTH / 2.0 + 6.0
-	_box(self, Vector3(WIDTH, 0.05, long), Vector3(0, -0.06, middle), _flat(Color("1b2440")))
-	for side: float in [-1.0, 1.0]:
-		_box(self, Vector3(0.12, 0.16, long), Vector3(side * WIDTH / 2.0, 0.02, middle), _flat(Color("7c8cff")))
-		_box(self, Vector3(0.5, 0.02, long), Vector3(side * WIDTH / 2.0, -0.02, middle), _flat(Color(0.3, 0.4, 1.0, 0.18), true))
-	_box(self, Vector3(WIDTH + 0.5, 0.08, 0.16), Vector3(0, 0.02, 0), _flat(Color.WHITE))
+	_box(self, Vector3(WIDTH, 0.05, long), Vector3(0, -0.06, middle), _flat(Color(0.075, 0.07, 0.19, 0.9)))
+	for side: float in [-1.0, 1.0]:  # neon edges, a different colour each side
+		var edge := Color("38bdf8") if side < 0.0 else Color("e879f9")
+		_box(self, Vector3(0.09, 0.14, long), Vector3(side * WIDTH / 2.0, 0.02, middle), _flat(edge))
+		_box(self, Vector3(0.55, 0.02, long), Vector3(side * WIDTH / 2.0, -0.02, middle), _flat(Color(edge, 0.22), true))
+		_box(self, Vector3(0.03, 0.01, long), Vector3(side * WIDTH / 6.0, -0.025, middle), _flat(Color(edge, 0.12), true))
+	_box(self, Vector3(WIDTH + 0.5, 0.06, 0.09), Vector3(0, 0.02, 0), _flat(Color.WHITE))
 	_box(self, Vector3(WIDTH, 0.02, 0.9), Vector3.ZERO, _glow)
+	var pad := _flat(Color(0.8, 0.85, 1.0, 0.55), true)  # where to watch: a frame on the line
+	for z: float in [-0.55, 0.55]:
+		_box(self, Vector3(2.5, 0.03, 0.06), Vector3(0, 0.03, z), pad)
+	for x: float in [-1.25, 1.25]:
+		_box(self, Vector3(0.06, 0.03, 1.16), Vector3(x, 0.03, 0), pad)
 
 
 func _build_notes() -> void:
@@ -258,8 +266,10 @@ func _label(parent: Node3D, text: String, color: Color, at: Vector3) -> Label3D:
 	var label := Label3D.new()
 	label.text = text
 	label.modulate = color
-	label.font_size = 96
-	label.outline_size = 24
+	label.font = Style.HEADLINE
+	label.font_size = 100
+	label.outline_size = 28
+	label.outline_modulate = Style.OUTLINE
 	label.pixel_size = 0.0065
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT

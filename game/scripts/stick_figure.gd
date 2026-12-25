@@ -1,6 +1,7 @@
 extends Control
 ## Draws the tracked body as a stick figure, mirrored like a mirror would show it.
 
+const Style := preload("res://scripts/style.gd")
 const BONES: Array[Vector2i] = [
 	Vector2i(11, 12), Vector2i(11, 13), Vector2i(13, 15), Vector2i(12, 14), Vector2i(14, 16),
 	Vector2i(11, 23), Vector2i(12, 24), Vector2i(23, 24),
@@ -35,7 +36,7 @@ func _to_screen(point: Array, rect: Rect2) -> Vector2:
 
 func _draw() -> void:
 	var rect := _frame_rect()
-	draw_rect(rect, Color(1, 1, 1, 0.25), false, 2.0)
+	draw_style_box(Style.box(Color(0.04, 0.03, 0.12, 0.72), Color(0.55, 0.5, 0.95, 0.7), 0.2), rect)
 	if _points.size() < 33:
 		return
 	for bone in BONES:

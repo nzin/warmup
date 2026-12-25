@@ -1,0 +1,62 @@
+// A night skyline with two slow spotlights and a floor grid. Kept dark and low in contrast,
+// and lowest in the middle, so that the track and the words stay the brightest things.
+shader_type canvas_item;
+
+uniform float horizon = 0.25;
+uniform float aspect = 1.6;
+uniform float pulse = 0.0; // 1 on a beat, fading
+
+float hash(float n) {
+	return fract(sin(n * 91.3458) * 47453.5453);
+}
+
+float beam(vec2 uv, vec2 from, float towards) {
+	vec2 to = (uv - from) * vec2(aspect, 1.0);
+	float angle = atan(to.x, to.y);
+	return smoothstep(0.13, 0.0, abs(angle - towards)) * smoothstep(1.25, 0.05, length(to));
+}
+
+float grid_line(float v) {
+	return 1.0 - smoothstep(0.0, fwidth(v) * 1.5, abs(fract(v - 0.5) - 0.5));
+}
+
+void fragment() {
+	vec2 uv = UV;
+	vec3 sky = mix(vec3(0.028, 0.026, 0.078), vec3(0.135, 0.058, 0.230), pow(clamp(uv.y / horizon, 0.0, 1.0), 2.0));
+	float down = clamp((uv.y - horizon) / (1.0 - horizon), 0.0, 1.0);
+	vec3 color = uv.y < horizon ? sky : mix(vec3(0.085, 0.044, 0.155), vec3(0.028, 0.030, 0.072), min(down * 1.6, 1.0));
+
+	// Two rows of towers, the far one paler, with a few lit windows
+	float to_side = smoothstep(0.08, 0.45, abs(uv.x - 0.5));
+	for (int row = 0; row < 2; row++) {
+		float columns = row == 0 ? 44.0 : 27.0;
+		float x = uv.x * columns + float(row) * 0.37;
+		float tower = floor(x);
+		float height = (0.035 + 0.14 * hash(tower + float(row) * 57.0)) * (0.3 + 0.7 * to_side) * (row == 0 ? 1.0 : 0.65);
+		if (uv.y < horizon && uv.y > horizon - height && fract(x) < 0.92) {
+			color = row == 0 ? vec3(0.090, 0.050, 0.170) : vec3(0.045, 0.030, 0.100);
+			vec2 cell = vec2(floor(fract(x) * 4.0), floor((horizon - uv.y) * 90.0));
+			float seed = hash(tower * 13.0 + cell.x * 7.0 + cell.y * 3.0 + float(row));
+			vec2 inside = fract(vec2(fract(x) * 4.0, (horizon - uv.y) * 90.0));
+			if (seed > 0.86 && inside.x > 0.3 && inside.x < 0.75 && inside.y > 0.3 && inside.y < 0.7) {
+				float lit = 0.6 + 0.4 * sin(TIME * (0.2 + seed) + seed * 40.0);
+				color += (seed > 0.93 ? vec3(0.30, 0.55, 0.75) : vec3(0.70, 0.35, 0.65)) * 0.35 * lit;
+			}
+		}
+	}
+
+	color += vec3(0.55, 0.20, 0.75) * 0.11 * beam(uv, vec2(0.08, -0.06), 0.55 + 0.28 * sin(TIME * 0.21));
+	color += vec3(0.15, 0.50, 0.80) * 0.11 * beam(uv, vec2(0.92, -0.06), -0.55 + 0.28 * sin(TIME * 0.17 + 2.0));
+	color += vec3(0.62, 0.27, 0.92) * (0.15 + 0.11 * pulse) * exp(-abs(uv.y - horizon) * 24.0) * (1.0 - 0.5 * to_side);
+
+	if (uv.y > horizon) {
+		float depth = 0.12 / max(uv.y - horizon, 0.002);
+		float across = grid_line((uv.x - 0.5) * aspect * depth * 3.0);
+		float along = grid_line(depth * 4.0 + TIME * 0.35);
+		color += vec3(0.45, 0.35, 0.95) * (0.075 + 0.03 * pulse) * max(across, along) * smoothstep(0.015, 0.22, uv.y - horizon);
+	}
+
+	vec2 off = uv - 0.5;
+	color *= 1.0 - 0.55 * dot(off, off);
+	COLOR = vec4(color, 1.0);
+}

@@ -1,0 +1,5 @@
+[gd_resource type="SystemFont" format=3]
+
+[resource]
+font_names = PackedStringArray("Avenir Next Condensed", "Avenir Next", "sans-serif")
+font_weight = 900

@@ -26,6 +26,9 @@ const StickFigure := preload("res://scripts/stick_figure.gd")
 const HandHold := preload("res://scripts/hand_hold.gd")
 const ResultsView := preload("res://scripts/results_view.gd")
 const Texts := preload("res://scripts/texts.gd")
+const Backdrop := preload("res://scripts/backdrop.gd")
+const Style := preload("res://scripts/style.gd")
+const PoseCard := preload("res://scripts/pose_card.gd")
 
 const KEYS := {KEY_UP: "jump", KEY_DOWN: "squat", KEY_LEFT: "punch_left", KEY_RIGHT: "punch_right"}
 const RUN_KEY := KEY_R  # held down to run
@@ -39,6 +42,10 @@ const CHOSEN_COLOR := Color("facc15")  # the menu line selected
 const COLUMN_W := 560  # of the menu's names, and of its values: they meet in the middle
 const COLUMN_GAP := 28
 const ARROW_W := 48  # kept when the arrows do not show, so that the values stay put
+const HIGHLIGHT_W := 780  # of the box behind the chosen menu line
+const NEXT_S := 2.5  # the card shows a move this long before it is due
+const DUE_S := 0.35  # and lights up this long before
+const COMBO_FROM := 3  # hits in a row before they are counted on screen
 
 enum Row { START, LEVEL, MUSIC, LANGUAGE, EXIT }  # the menu's lines
 
@@ -72,7 +79,16 @@ var _results: Array[Dictionary] = []  # the songs played since the menu
 var _menu_camera := ""  # what the menu last showed of the camera
 
 var _track: Node  # a HighwayView, or a TrackView with --flat
-var _background := ColorRect.new()
+var _backdrop := Backdrop.new()
+var _highlight := Panel.new()  # behind the chosen menu line
+var _progress_track := ColorRect.new()
+var _next_card := PoseCard.new()  # the move to make next
+var _how_to := HBoxContainer.new()  # every move, shown while the player finds their place
+var _combo_box := VBoxContainer.new()
+var _combo_count := Label.new()
+var _combo := 0  # hits in a row
+var _beats: Array[Vector2] = []  # of the song playing: x the time, y 1 for a bar's start
+var _beat := 0  # the next one
 var _menu := VBoxContainer.new()
 var _lines: Array[Control] = []  # one for each Row
 var _names: Array[Label] = []  # its name
@@ -167,23 +183,29 @@ func _save_settings() -> void:
 
 func _build_screen() -> void:
 	_track = TrackView.new() if "--flat" in OS.get_cmdline_user_args() else HighwayView.new()
-	_background.color = Color("111827")
-	for node: Node in [_background, _track, _figure, _menu, _verdict, _message]:
+	add_child(_backdrop)
+	_highlight.add_theme_stylebox_override("panel", Style.box(Color(0.19, 0.11, 0.36, 0.96), CHOSEN_COLOR, 0.3, 22))
+	add_child(_highlight)
+	for node: Node in [_track, _figure, _menu, _message]:
 		if node is Control:
 			node.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		add_child(node)
 	_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_progress.color = Color("4ade80")
+	_progress_track.color = Color(1, 1, 1, 0.12)
+	_progress.color = Color("f472b6")
+	add_child(_progress_track)
 	add_child(_progress)
 	_build_menu()
 	for label: Label in [_title, _score]:
-		label.add_theme_font_size_override("font_size", 28)
+		Style.headline(label, 36 if label == _title else 32)
 		add_child(label)
 	_title.position = Vector2(24, 24)
-	_score.position = Vector2(24, 64)
-	_verdict.add_theme_font_size_override("font_size", 96)  # read from across the room
-	_verdict.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_message.add_theme_font_size_override("font_size", 56)
+	_score.position = Vector2(24, 70)
+	Style.headline(_verdict, 80)  # read from across the room
+	_verdict.visible = false
+	add_child(_verdict)
+	_build_cards()
+	Style.headline(_message, 64)
 	_message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_message.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_menu.anchor_bottom = 0.85  # the hint goes below
@@ -196,11 +218,44 @@ func _build_screen() -> void:
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_hint.add_theme_font_size_override("font_size", 28)
+	_hint.add_theme_font_size_override("font_size", 26)
+	Style.outlined(_hint)
 	add_child(_hint)
 	_hold_bar.color = Color("facc15")
 	_hold_bar.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	add_child(_hold_bar)
+
+
+## The next move's card in a corner, a card for every move, and the combo count.
+func _build_cards() -> void:
+	_next_card.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_next_card.offset_left = -248
+	_next_card.offset_right = -24
+	_next_card.offset_top = 28
+	_next_card.offset_bottom = 348
+	add_child(_next_card)
+	_how_to.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_how_to.offset_top = -274
+	_how_to.offset_bottom = -82
+	_how_to.alignment = BoxContainer.ALIGNMENT_CENTER
+	_how_to.add_theme_constant_override("separation", 22)
+	for move in Chart.MOVES:
+		var card := PoseCard.new()
+		card.custom_minimum_size = Vector2(150, 192)
+		card.move = move
+		_how_to.add_child(card)
+	add_child(_how_to)
+	_combo_box.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_combo_box.offset_top = -160
+	_combo_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	_combo_box.add_theme_constant_override("separation", -22)
+	var word := Label.new()
+	word.text = "COMBO"  # the same in the three languages
+	for label: Label in [_combo_count, word]:
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		Style.headline(label, 92 if label == _combo_count else 30)
+		_combo_box.add_child(label)
+	add_child(_combo_box)
 
 
 ## The name of the game, a line for each Row, and room for a notice, large enough to read
@@ -208,7 +263,11 @@ func _build_screen() -> void:
 func _build_menu() -> void:
 	_menu.alignment = BoxContainer.ALIGNMENT_CENTER
 	_menu.add_theme_constant_override("separation", 8)
-	_heading = _menu_label("", 64)
+	_heading = _menu_label("", 88)
+	Style.headline(_heading, 88, Color(1.0, 0.3, 0.75, 0.35))
+	var rainbow := ShaderMaterial.new()
+	rainbow.shader = preload("res://ui/title.gdshader")
+	_heading.material = rainbow
 	_menu.add_child(_heading)
 	for row in Row.size():
 		var line: Control
@@ -256,6 +315,7 @@ func _menu_label(text := "", font_size := 44) -> Label:
 	label.text = text
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.add_theme_font_size_override("font_size", font_size)
+	Style.outlined(label)
 	return label
 
 
@@ -263,13 +323,16 @@ func _set_state(state: String) -> void:
 	_state = state
 	_menu.visible = state == "menu"
 	var on_track := state == "play" or state == "break"
-	for control: Control in [_title, _score, _verdict, _progress]:
+	for control: Control in [_title, _score, _progress, _progress_track]:
 		control.visible = on_track
+	for control: Control in [_verdict, _combo_box, _next_card]:
+		control.visible = false  # shown when there is something to say
+	_how_to.visible = state == "ready"
+	_highlight.visible = state == "menu"
 	_track.visible = on_track
-	_background.visible = not (on_track and _track is Node3D)  # it would hide the 3D
 	_results_view.visible = false
 	_figure.visible = _by_camera and state != "menu" and state != "done"
-	_place_figure("large" if state == "ready" else "corner")
+	_place_figure("ready" if state == "ready" else "corner")
 	_message.vertical_alignment = VERTICAL_ALIGNMENT_TOP if state == "ready" else VERTICAL_ALIGNMENT_CENTER
 	_message.text = ""
 	_hint.text = ""
@@ -279,18 +342,19 @@ func _set_state(state: String) -> void:
 
 
 ## Large while the player finds their place, else small in a corner: the top one in the menu.
+## "ready" leaves room below for the cards of the moves.
 func _place_figure(where: String) -> void:
-	if where == "large":
+	if where == "large" or where == "ready":
 		_figure.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		_figure.anchor_top = 0.3
-		_figure.offset_bottom = -72
+		_figure.anchor_top = 0.27
+		_figure.offset_bottom = -296 if where == "ready" else -72
 		return
 	var top := where == "top"
 	_figure.set_anchors_preset(Control.PRESET_TOP_RIGHT if top else Control.PRESET_BOTTOM_RIGHT)
-	_figure.offset_left = -344
+	_figure.offset_left = -312 if top else -344
 	_figure.offset_right = -24
 	_figure.offset_top = 24 if top else -204
-	_figure.offset_bottom = 204 if top else -24
+	_figure.offset_bottom = 186 if top else -24
 
 
 func _show_menu() -> void:
@@ -316,6 +380,10 @@ func _draw_menu() -> void:
 			_names[row].text = "> %s <" % names[row]
 		_lines[row].modulate = CHOSEN_COLOR if chosen else Color.WHITE
 	_heading.text = tr("Shake Your Booty").to_upper()
+	var wide := get_viewport().get_visible_rect().size.x
+	var words := Style.HEADLINE.get_string_size(_heading.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 88).x
+	(_heading.material as ShaderMaterial).set_shader_parameter("from_x", (wide - words) / 2.0)
+	(_heading.material as ShaderMaterial).set_shader_parameter("to_x", (wide + words) / 2.0)
 	_notice.text = _error
 	if _songs.is_empty():
 		_notice.text = tr("No songs found.") + "\n" + tr("See \"The music\" and \"Make a chart\" in README.md.")
@@ -359,6 +427,7 @@ func _choose() -> void:
 		return
 	_selected = _music
 	_results.clear()
+	_combo = 0
 	_timing = false
 	_by_camera = _camera != null
 	if _by_camera:
@@ -387,7 +456,8 @@ func _begin_track(title: String, stream: AudioStream, bars: Array[float] = []) -
 	_track.show_time(0.0)
 	_set_state("play")
 	_title.text = title
-	_verdict.text = ""
+	_beats = HighwayView._divide(bars)
+	_beat = 0
 	_clock.play(stream)
 	_moves_seen = 0
 	_wall_start = 0.0
@@ -421,16 +491,68 @@ func _show_score() -> void:
 func _show_verdict(verdict: String) -> void:
 	if verdict == "":
 		return
-	_verdict.text = "  " + tr(verdict)
-	_verdict.modulate = VERDICT_COLORS[verdict]
-	_verdict_left = 0.7
+	_combo = 0 if verdict == "Miss" else _combo + 1
+	_flash_badge(tr(verdict), VERDICT_COLORS[verdict])
 	_show_score()
+
+
+## A tilted badge that pops up beside the track.
+func _flash_badge(words: String, color: Color) -> void:
+	_verdict.text = words.to_upper()
+	var style := Style.box(Color(color.darkened(0.78), 0.85), color, 0.55)
+	style.content_margin_left = 30
+	style.content_margin_right = 30
+	_verdict.add_theme_stylebox_override("normal", style)
+	_verdict.add_theme_color_override("font_color", color.lightened(0.55))
+	_verdict.visible = true
+	_verdict.size = _verdict.get_combined_minimum_size()
+	_verdict.position = get_viewport().get_visible_rect().size * Vector2(0.2, 0.33) - _verdict.size / 2.0
+	_verdict.pivot_offset = _verdict.size / 2.0
+	_verdict.rotation = -0.09
+	_verdict.scale = Vector2.ONE * 1.35
+	create_tween().tween_property(_verdict, "scale", Vector2.ONE, 0.18)
+	_verdict_left = 0.7
+
+
+## The card shows the move being held, or the one due next.
+func _show_next(t: float) -> void:
+	var move := ""
+	var due := false
+	for event in _judge.events:
+		if event.t - t > NEXT_S:
+			break
+		var over: float = event.t + (event.dur if event.move in Chart.HELD else 0.4)
+		if event.verdict == "" and t <= over:
+			move = event.move
+			due = t >= event.t - DUE_S
+			break
+	_next_card.move = move
+	_next_card.now_due = due
+	_next_card.visible = move != ""
+
+
+## The horizon lights up with the music.
+func _follow_beats(t: float) -> void:
+	while _beat < _beats.size() and _beats[_beat].x <= t:
+		if t - _beats[_beat].x < 0.2:
+			_backdrop.beat(1.0 if _beats[_beat].y == 1.0 else 0.45)
+		_beat += 1
+
+
+func _move_highlight(delta: float) -> void:
+	var line := _lines[_row].get_global_rect()
+	var at := Vector2(line.get_center().x - HIGHLIGHT_W / 2.0, line.position.y)
+	_highlight.size = Vector2(HIGHLIGHT_W, line.size.y)
+	var near := absf(_highlight.position.y - at.y) < 300.0
+	_highlight.position = _highlight.position.lerp(at, minf(delta * 18.0, 1.0)) if near else at
 
 
 func _process(delta: float) -> void:
 	_verdict_left -= delta
 	if _verdict_left <= 0.0:
-		_verdict.text = ""
+		_verdict.visible = false
+	if _state == "menu":
+		_move_highlight(delta)
 	if _camera:
 		_follow_hands(minf(delta, 0.1))
 	if _state == "menu" and _camera_state() != _menu_camera:
@@ -459,7 +581,12 @@ func _process(delta: float) -> void:
 		for verdict in _judge.update(t):
 			_show_verdict(verdict)
 	_track.show_time(t)
+	_follow_beats(t)
+	_show_next(t)
+	_combo_box.visible = _combo >= COMBO_FROM and _hint.text == "" and not _timing
+	_combo_count.text = str(_combo)
 	var size := get_viewport().get_visible_rect().size
+	_progress_track.size = Vector2(size.x, 8.0)
 	_progress.size = Vector2(size.x * clampf(t / maxf(_clock.length(), 1.0), 0.0, 1.0), 8.0)
 	if _report_s > 0.0:
 		_measure(t)
@@ -573,9 +700,7 @@ func _on_move(move: String, age_s: float) -> void:
 		_show_verdict(_judge.press(move, t - _offset_s))
 	elif move == "jump":
 		_jumps.append(t)
-		_verdict.text = "  " + tr("Jump")
-		_verdict.modulate = VERDICT_COLORS.Perfect
-		_verdict_left = 0.7
+		_flash_badge(tr("Jump"), VERDICT_COLORS.Perfect)
 
 
 func _on_pose(pose: Dictionary) -> void:

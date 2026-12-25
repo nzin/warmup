@@ -19,3 +19,7 @@ window/stretch/aspect="expand"
 [rendering]
 
 renderer/rendering_method="gl_compatibility"
+
+[gui]
+
+theme/custom_font="res://ui/font.tres"

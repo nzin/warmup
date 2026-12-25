@@ -12,6 +12,7 @@ const CameraPlayer := preload("res://scripts/camera_player.gd")
 const TrackerLink := preload("res://scripts/tracker_link.gd")
 const StickFigure := preload("res://scripts/stick_figure.gd")
 const MoveSymbol := preload("res://scripts/move_symbol.gd")
+const Backdrop := preload("res://scripts/backdrop.gd")
 
 const WARMUP_S := 1.0  # left out of the report while the camera settles
 const GIVE_UP_S := 120.0
@@ -67,9 +68,8 @@ func _ready() -> void:
 
 
 func _build_screen() -> void:
-	var background := ColorRect.new()
-	background.color = Color("111827")
-	for control: Control in [background, _figure, _symbol, _cue]:
+	add_child(Backdrop.new())
+	for control: Control in [_figure, _symbol, _cue]:
 		control.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		add_child(control)
 	_status.position = Vector2(24, 16)

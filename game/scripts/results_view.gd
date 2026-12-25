@@ -1,6 +1,7 @@
 extends CenterContainer
 ## The songs just played, a row each, with totals and a count for each kind of move.
 
+const Style := preload("res://scripts/style.gd")
 const FONT_SIZE := 26
 const GROUPS := {"Jumps": ["jump"], "Squats": ["squat"], "Punches": ["punch_left", "punch_right"],
 	"Run": ["run"], "Still": ["still"]}  # the counts shown, and the moves in each
@@ -11,9 +12,15 @@ var _heading: Label
 
 
 func _ready() -> void:
+	var card := PanelContainer.new()
+	var style := Style.box(Color(0.05, 0.035, 0.13, 0.82), Color("a78bfa"), 0.3, 28)
+	style.set_content_margin_all(28)
+	card.add_theme_stylebox_override("panel", style)
+	add_child(card)
 	var column := VBoxContainer.new()
-	add_child(column)
+	card.add_child(column)
 	_heading = _label("", 40)
+	Style.headline(_heading, 72)
 	column.add_child(_heading)
 	_grid.columns = 4
 	_grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -23,7 +30,7 @@ func _ready() -> void:
 	_summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_summary.add_theme_font_size_override("font_size", 32)
 	_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_summary.custom_minimum_size.x = 1180
+	_summary.custom_minimum_size.x = 1100
 	column.add_child(_summary)
 
 
@@ -42,7 +49,10 @@ func show_results(results: Array[Dictionary]) -> void:
 			total[verdict] += counts[verdict]
 	if results.size() > 1:
 		_row([tr("Total"), total.Perfect, total.Good, total.Miss])
-	_summary.text = summary(results)
+	var items := summary(results).split("     ")
+	for index in items.size():
+		items[index] = items[index].replace(" ", "\u00a0")  # a count stays with its name
+	_summary.text = "     ".join(items)
 
 
 ## "Hit 87%     Jumps 40/45     Squats 30/33     Still 10/10"
