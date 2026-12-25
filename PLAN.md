@@ -68,10 +68,10 @@ On a second recording of 2026-12-24, after tuning punches on it: 10 of 10 squats
 
 - Find beats and bar starts with `beat_this` (PyTorch). Fallback: `librosa`, which finds beats but not bar starts.
 - Estimate song sections from loudness, then assign moves by rule:
-  - first 30 s: squats only;
-  - quiet parts: a squat every 2 bars;
-  - loud parts take turns at jumps (every 1 or 2 bars), punches (a bar each, left then right) and a run of 2 or 4 bars;
-  - at most 4 jumps in a row, and at least 2 beats between moves.
+  - first 30 s and quiet parts: squats and punches;
+  - loud parts: jumps, squats, punches and now and then a run of 2 or 4 bars;
+  - moves come in groups of one or two of a kind, the next kind picked at random, so nothing comes three times in a row;
+  - at least 2 beats between moves.
 - Difficulty (easy, medium, hard) changes the spacing. A fixed random seed gives the same chart every time.
 
 ```json

@@ -77,24 +77,22 @@ class RuleTests(unittest.TestCase):
             for a, b in zip(events, events[1:])
             if a["t"] >= INTRO_S and a["move"] != "run"
         }
-        self.assertEqual(gaps, {1.0})  # at 120 beats a minute
+        self.assertEqual(gaps, {1.0, 2.0})  # at 120 beats a minute; 2.0 from jump to squat
 
     def test_no_half_bar_in_a_short_bar(self):
         beats = [i * 0.5 for i in range(14)]
         found = [t for t, _ in steps(beats, [0.0, 2.0, 3.0, 5.0], 2)]
         self.assertEqual(found, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
 
-    def test_no_more_jumps_in_a_row_than_allowed(self):
-        for *_, difficulty, events in every_chart():
-            runs = [len(list(g)) for move, g in groupby(e["move"] for e in events) if move == "jump"]
-            allowed = DIFFICULTIES[difficulty].jumps_in_a_row
-            self.assertLessEqual(allowed, 4)
-            self.assertLessEqual(max(runs, default=0), allowed)
-
-    def test_first_30_seconds_have_only_squats(self):
+    def test_the_same_kind_of_move_comes_twice_in_a_row_at_most(self):
         for *_, events in every_chart():
-            intro = {e["move"] for e in events if e["t"] < INTRO_S}
-            self.assertEqual(intro, {"squat"})
+            series = [len(list(g)) for _, g in groupby(e["move"].split("_")[0] for e in events)]
+            self.assertLessEqual(max(series), 2)
+
+    def test_first_30_seconds_have_only_squats_and_punches(self):
+        for *_, events in every_chart():
+            intro = {e["move"].split("_")[0] for e in events if e["t"] < INTRO_S}
+            self.assertLessEqual(intro, {"squat", "punch"})
             self.assertGreaterEqual(events[0]["t"], LEAD_IN_S)
 
     def test_the_first_move_is_on_the_first_step_after_the_lead_in(self):
@@ -102,12 +100,12 @@ class RuleTests(unittest.TestCase):
             first = min(t for t in places(beats, downbeats, difficulty) if t >= LEAD_IN_S)
             self.assertEqual(events[0]["t"], first)
 
-    def test_squats_in_quiet_parts_and_the_rest_in_loud_parts(self):
+    def test_no_jumping_or_running_in_quiet_parts(self):
         for beats, downbeats, loud, difficulty, events in every_chart():
             bar = places(beats, downbeats, difficulty)
             for event in events:
-                if event["t"] >= INTRO_S:
-                    self.assertEqual(event["move"] != "squat", loud[bar[event["t"]]])
+                if not loud[bar[event["t"]]]:
+                    self.assertNotIn(event["move"], ("jump", "run"))
 
     def test_only_runs_are_held(self):
         for *_, events in every_chart():
@@ -116,35 +114,39 @@ class RuleTests(unittest.TestCase):
                 if "dur" in event:
                     self.assertGreater(event["dur"], 0)
 
-    def test_loud_parts_take_turns_and_punches_alternate(self):
+    def test_loud_parts_mix_every_move(self):
+        beats, downbeats, _ = song()
+        for difficulty in DIFFICULTIES:
+            events = make_events(beats, downbeats, [True] * len(downbeats), difficulty)
+            later = [e["move"] for e in events if e["t"] >= INTRO_S]
+            self.assertEqual(set(later), {"jump", "squat", "punch_left", "punch_right", "run"})
+            # No move takes over, and the two arms get about the same.
+            self.assertLess(max(later.count(move) for move in set(later)), 0.4 * len(later))
+            left, right = later.count("punch_left"), later.count("punch_right")
+            self.assertLess(abs(left - right), 0.25 * (left + right))
+
+    def test_the_order_is_not_a_fixed_round(self):
         beats, downbeats, _ = song()
         events = make_events(beats, downbeats, [True] * len(downbeats), "medium")
-        later = [e["move"] for e in events if e["t"] >= 40]
-        turns = [move for move, _ in groupby(m.split("_")[0] for m in later)]
-        start = turns.index("jump")
-        self.assertEqual(turns[start : start + 4], ["jump", "punch", "run", "jump"])
-        punches = [m for m in later if m.startswith("punch")]
-        self.assertEqual(punches[:6], ["punch_left", "punch_right"] * 3)
-        for flags in every_chart():
-            self.assertTrue(all(e["move"] != "punch" for e in flags[-1]))
+        kinds = [move for move, _ in groupby(e["move"].split("_")[0] for e in events)]
+        followers = {(a, b) for a, b in zip(kinds, kinds[1:]) if a == "jump"}
+        self.assertEqual(followers, {("jump", "squat"), ("jump", "punch"), ("jump", "run")})
 
-    def test_quiet_part_at_medium_has_a_squat_every_two_bars(self):
+    def test_quiet_part_at_medium_has_a_move_every_two_bars(self):
         beats, downbeats, _ = song()
         events = make_events(beats, downbeats, [False] * len(downbeats), "medium")
-        squats = [e["t"] for e in events if e["t"] >= 40]
-        self.assertEqual({round(b - a, 3) for a, b in zip(squats, squats[1:])}, {4.0})
+        later = [e["t"] for e in events if e["t"] >= 40]
+        self.assertEqual({round(b - a, 3) for a, b in zip(later, later[1:])}, {4.0})
 
-    def test_loud_part_at_medium_has_jumps_every_one_or_two_bars(self):
+    def test_loud_part_at_medium_has_a_move_every_one_or_two_bars(self):
         beats, downbeats, _ = song()
         events = make_events(beats, downbeats, [True] * len(downbeats), "medium")
-        later = [e for e in events if e["t"] >= 36]
         gaps = {
             round(b["t"] - a["t"], 3)
-            for a, b in zip(later, later[1:])
-            if a["move"] == b["move"] == "jump"
+            for a, b in zip(events, events[1:])
+            if a["t"] >= INTRO_S and a["move"] != "run"
         }
         self.assertEqual(gaps, {2.0, 4.0})
-        self.assertNotIn("still", {e["move"] for e in later})
 
     def test_harder_means_more_moves(self):
         beats, downbeats, loud = song()

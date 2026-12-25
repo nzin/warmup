@@ -10,8 +10,11 @@ from dataclasses import dataclass
 from statistics import median
 
 LEAD_IN_S = 1.8  # nothing earlier: the first move is on the first bar from here
-INTRO_S = 30.0  # only squats until then
-ROUND = ("jump", "punch", "run")  # what loud parts take turns at
+INTRO_S = 30.0  # warming up until then: no jumping or running
+# What may come in each part, and how often each is picked. "punch" is either arm.
+CALM = {"squat": 1, "punch": 1}  # the intro and quiet parts
+LOUD = {"jump": 3, "squat": 2, "punch": 3, "run": 1}
+GROUP = (1, 2)  # the same kind of move this many times, then another kind
 HELD = ("run",)  # these last a while
 MIN_GAP_BEATS = 2
 # The detector takes a squat followed by a jump within 0.6 s for the jump's knee bend,
@@ -27,18 +30,16 @@ class Difficulty:
 
     steps_per_bar: int
     min_gap_s: float  # from the end of a move to the next
-    intro_squat_steps: int
-    squat_steps: tuple  # steps from one squat to the next in quiet parts, picked at random
-    jump_steps: tuple  # the same for jumps in loud parts
-    jumps_in_a_row: int
-    punches_in_a_row: int  # left and right taking turns, one a step
+    intro_steps: int  # steps from one move to the next
+    calm_steps: tuple  # the same in quiet parts, picked at random
+    loud_steps: tuple  # and after a jump or a squat in loud parts: a punch takes one step
     run_bars: int
 
 
 DIFFICULTIES = {
-    "easy": Difficulty(1, 1.0, 4, (4,), (2,), 3, 4, 2),
-    "medium": Difficulty(1, 1.0, 2, (2,), (1, 2), 4, 6, 4),
-    "hard": Difficulty(2, 0.9, 2, (1, 2), (1,), 4, 8, 4),
+    "easy": Difficulty(1, 1.0, 4, (4,), (2,), 2),
+    "medium": Difficulty(1, 1.0, 2, (2,), (1, 2), 4),
+    "hard": Difficulty(2, 0.9, 2, (1, 2), (1,), 4),
 }
 
 
@@ -108,8 +109,18 @@ def steps(beats, downbeats, per_bar):
     return found
 
 
+def _pick(rng, weights, last):
+    """A kind of move other than the last one, the heavier ones more often."""
+    kinds = [kind for kind in weights if kind != last]
+    return rng.choices(kinds, [weights[kind] for kind in kinds])[0]
+
+
 def make_events(beats, downbeats, loud, difficulty="medium", seed=1):
-    """Moves for one song. `loud` says for each bar start whether its bar is loud."""
+    """Moves for one song. `loud` says for each bar start whether its bar is loud.
+
+    Moves come in short groups of one kind, in an order picked at random, so that the same
+    kind is never there more than twice in a row.
+    """
     if len(loud) != len(downbeats):
         raise ValueError("need one loudness flag for each bar")
     level = DIFFICULTIES[difficulty]
@@ -120,19 +131,20 @@ def make_events(beats, downbeats, loud, difficulty="medium", seed=1):
     slots = steps(beats, downbeats, level.steps_per_bar)
     events = []
     end = None  # when the last move is over
-    last_move = None
-    part = 0  # of ROUND, for the loud bars
-    done = 0  # moves made in that part
+    last_move = last_kind = None
+    kind, left = None, 0  # of the group under way, and how many it still has
+    arm = rng.choice(("left", "right"))  # of the next punch
     i = 0
     while i < len(slots):
         t, bar = slots[i]
         intro = t < INTRO_S
-        if intro or not loud[bar]:
-            move = "squat"
-        elif ROUND[part] == "punch":
-            move = "punch_right" if done % 2 else "punch_left"
-        else:
-            move = ROUND[part]
+        weights = LOUD if loud[bar] and not intro else CALM
+        if bar + level.run_bars >= len(downbeats):  # no room left for a run
+            weights = {k: w for k, w in weights.items() if k != "run"}
+        if left == 0 or kind not in weights:
+            kind = _pick(rng, weights, last_kind)
+            left = 1 if kind == "run" else rng.choice(GROUP)
+        move = f"punch_{arm}" if kind == "punch" else kind
 
         switch = {last_move, move} == {"jump", "squat"}
         gap = SWITCH_GAP_S if switch else level.min_gap_s
@@ -140,30 +152,25 @@ def make_events(beats, downbeats, loud, difficulty="medium", seed=1):
             i += 1
             continue
 
-        if not intro and loud[bar]:
-            done += 1
-            wanted = {"jump": level.jumps_in_a_row, "punch": level.punches_in_a_row}
-            if done >= wanted.get(ROUND[part], 1):
-                part, done = (part + 1) % len(ROUND), 0
-
-        last_move = move
+        last_move, last_kind = move, kind
+        left -= 1
+        if kind == "punch":
+            # The other arm next, mostly: now and then the same one again.
+            arm = {"left": "right", "right": "left"}[arm] if rng.random() < 0.8 else arm
         if move in HELD:
-            last = bar + level.run_bars
-            if last >= len(downbeats):
-                break
-            end = downbeats[last]
+            end = downbeats[bar + level.run_bars]
             events.append({"t": t, "move": move, "dur": round(end - t, 3)})
             while i < len(slots) and slots[i][0] <= end:
                 i += 1
+            continue
+        end = t
+        events.append({"t": t, "move": move})
+        if intro:
+            i += level.intro_steps
+        elif not loud[bar]:
+            i += rng.choice(level.calm_steps)
         else:
-            end = t
-            events.append({"t": t, "move": move})
-            if move == "jump":
-                i += rng.choice(level.jump_steps)
-            elif move == "squat":
-                i += level.intro_squat_steps if intro else rng.choice(level.squat_steps)
-            else:
-                i += 1  # a punch every step
+            i += 1 if kind == "punch" else rng.choice(level.loud_steps)
     return events
 
 
