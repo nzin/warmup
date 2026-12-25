@@ -1,5 +1,6 @@
 """Scripted movements of the fake figure. Heights are in torso lengths, up positive."""
 
+import math
 import sys
 import unittest
 from pathlib import Path
@@ -35,8 +36,8 @@ class Player:
         self.t = 0.0
         self.moves = []
 
-    def show(self, points):
-        self.moves += self.detector.update(self.t, points, ASPECT)
+    def show(self, points, world=()):
+        self.moves += self.detector.update(self.t, points, ASPECT, world)
         self.t += 1 / FPS
 
     def hold(self, seconds, points=None):
@@ -132,6 +133,142 @@ class HandsTest(unittest.TestCase):
         self.assertIsNone(player.detector.baseline)
         player.hold(4.0)
         self.assertEqual(player.detector.phase, "ready")
+
+
+def arms_3d(left=0.0, right=0.0, forward=True, drop=0.0, high=False):
+    """3D points with each arm from guard (0) to stretched (1).
+
+    Metres, y down, z negative towards the camera. The guard is low, fists in front of the
+    stomach, or with `high` by the shoulders. `drop` lowers the stretched hand.
+    """
+    world = [(0.0, 0.0, 0.0)] * 33
+    for amount, shoulder, elbow, wrist, x in ((left, 11, 13, 15, 0.2), (right, 12, 14, 16, -0.2)):
+        top = (x, -0.45, 0.0)
+        guard_elbow, guard_wrist = (x, -0.2, -0.05), (x, -0.13, -0.26)
+        if high:
+            guard_wrist = (x, -0.42, -0.15)
+        ahead = (0.0, drop, -1.0) if forward else (1.0 if x > 0 else -1.0, drop, 0.0)
+        length = sum(value * value for value in ahead) ** 0.5
+        out = [tuple(top[i] + ahead[i] / length * reach for i in range(3)) for reach in (0.28, 0.55)]
+        world[shoulder] = top
+        world[elbow] = tuple(a + (b - a) * amount for a, b in zip(guard_elbow, out[0]))
+        world[wrist] = tuple(a + (b - a) * amount for a, b in zip(guard_wrist, out[1]))
+    return world
+
+
+class PunchTest(unittest.TestCase):
+    def setUp(self):
+        self.player = Player()
+        self.player.hold(5.0)
+        self.guard(0.5)
+
+    def guard(self, seconds):
+        for _ in range(round(seconds * FPS)):
+            self.player.show(posed(), arms_3d())
+
+    def punch(self, seconds=0.15, **arms):
+        """Out to the stretched arms given as 1, and back."""
+        frames = max(round(seconds * FPS), 1)
+        steps = list(range(1, frames + 1))
+        for i in steps + steps[::-1]:
+            amounts = {side: i / frames for side in ("left", "right") if arms.get(side)}
+            rest = {key: value for key, value in arms.items() if key not in ("left", "right")}
+            self.player.show(posed(), arms_3d(**amounts, **rest))
+        self.guard(0.5)
+
+    def test_each_arm(self):
+        start = self.player.t
+        self.punch(left=True)
+        self.punch(right=True)
+        self.assertEqual(self.player.names(), ["punch_left", "punch_right"])
+        self.assertLess(self.player.moves[0].t - start, 0.2)
+
+    def test_from_a_high_guard(self):
+        for _ in range(FPS):
+            self.player.show(posed(), arms_3d(high=True))
+        self.punch(right=True, high=True)
+        self.assertEqual(self.player.names(), ["punch_right"])
+
+    def test_seen_short_of_stretched(self):
+        """A punch at the camera as recorded: the wrist 0.7 arm ahead, the elbow still bent."""
+        def pose(amount):
+            world = arms_3d()
+            guard = world[15]
+            out = (0.2 - 0.02, -0.45 + 0.02, -0.33)
+            world[15] = tuple(a + (b - a) * amount for a, b in zip(guard, out))
+            world[13] = (0.2, -0.45 + 0.2 - 0.1 * amount, -0.08 - 0.12 * amount)
+            return world
+
+        for amount in (0.0, 0.3, 0.6, 1.0, 1.0, 1.0, 0.6, 0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0):
+            self.player.show(posed(), pose(amount))
+        self.assertEqual(self.player.names(), ["punch_left"])
+
+    def test_a_hand_to_the_face_is_not_a_punch(self):
+        world = arms_3d()
+        world[0] = (0.0, -0.6, -0.15)  # the nose
+        world[13], world[15] = (0.2, -0.3, -0.25), (0.04, -0.52, -0.3)
+        for _ in range(10):
+            self.player.show(posed(), world)
+        self.assertEqual(self.player.names(), [])
+
+    def test_a_held_punch_counts_once(self):
+        for _ in range(FPS):
+            self.player.show(posed(), arms_3d(left=1.0))
+        self.assertEqual(self.player.names(), ["punch_left"])
+
+    def test_both_arms_are_not_a_punch(self):
+        self.punch(left=True, right=True)
+        self.assertEqual(self.player.names(), [])
+
+    def test_a_slow_reach_is_not_a_punch(self):
+        self.punch(seconds=1.5, left=True)
+        self.assertEqual(self.player.names(), [])
+
+    def test_letting_the_arm_down_is_not_a_punch(self):
+        self.punch(left=True, drop=3.0)
+        self.assertEqual(self.player.names(), [])
+
+    def test_no_3d_no_punch(self):
+        self.player.hold(1.0)
+        self.assertEqual(self.player.names(), [])
+
+
+class RunTest(unittest.TestCase):
+    def setUp(self):
+        self.player = Player()
+        self.player.hold(5.0)
+
+    def run_on_the_spot(self, seconds, bounce=0.08, per_second=2.8):
+        """Returns the share of the frames during which it counted as running."""
+        ran = []
+        for i in range(round(seconds * FPS)):
+            self.player.show(body(bounce * abs(math.sin(math.pi * per_second * i / FPS))))
+            ran.append(self.player.detector.running)
+        return sum(ran) / len(ran)
+
+    def test_running_is_seen_soon_and_to_the_end(self):
+        self.assertGreater(self.run_on_the_spot(4.0), 0.65)
+        self.assertTrue(self.player.detector.running)
+        self.assertFalse(self.player.detector.still)
+        self.assertEqual(self.player.names(), [])
+
+    def test_stopping_ends_it(self):
+        self.run_on_the_spot(3.0)
+        self.player.hold(1.2)
+        self.assertFalse(self.player.detector.running)
+
+    def test_jumps_and_squats_are_not_running(self):
+        ran = []
+        show = self.player.show
+        self.player.show = lambda *a: (show(*a), ran.append(self.player.detector.running))
+        for _ in range(3):
+            self.player.jump()
+            self.player.squat(down=0.2, stay=0.0)
+        self.assertFalse(any(ran))
+
+    def test_standing_and_swaying_slowly_are_not_running(self):
+        self.assertEqual(self.run_on_the_spot(3.0, bounce=0.01), 0.0)
+        self.assertEqual(self.run_on_the_spot(6.0, bounce=0.1, per_second=0.7), 0.0)
 
 
 class MoveTest(unittest.TestCase):

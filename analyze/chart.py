@@ -9,8 +9,10 @@ from bisect import bisect_right
 from dataclasses import dataclass
 from statistics import median
 
-LEAD_IN_S = 4.0  # nothing earlier: the player has to see the first note coming
+LEAD_IN_S = 1.8  # nothing earlier: the first move is on the first bar from here
 INTRO_S = 30.0  # only stand still and slow squats until then
+ROUND = ("jump", "punch", "run", "still")  # what loud parts take turns at
+HELD = ("still", "run")  # these last a while
 MIN_GAP_BEATS = 2
 # The detector takes a squat followed by a jump within 0.6 s for the jump's knee bend,
 # and ignores squats for 0.5 s after a landing.
@@ -25,13 +27,15 @@ class Difficulty:
     squat_bars: tuple  # bars from one squat to the next in quiet parts, picked at random
     jump_bars: tuple  # the same for jumps in loud parts
     jumps_in_a_row: int
+    punches_in_a_row: int  # left and right taking turns
+    run_bars: int
     still_bars: int
 
 
 DIFFICULTIES = {
-    "easy": Difficulty(4, (4,), (2,), 3, 2),
-    "medium": Difficulty(2, (2,), (1, 2), 4, 2),
-    "hard": Difficulty(2, (1, 2), (1,), 4, 1),
+    "easy": Difficulty(4, (4,), (2,), 3, 4, 2, 2),
+    "medium": Difficulty(2, (2,), (1, 2), 4, 6, 4, 2),
+    "hard": Difficulty(2, (1, 2), (1,), 4, 8, 4, 1),
 }
 
 
@@ -97,7 +101,9 @@ def make_events(beats, downbeats, loud, difficulty="medium", seed=1):
 
     events = []
     end = None  # when the last move is over
-    jumps = 0  # in a row
+    part = 0  # of ROUND, for the loud bars
+    done = 0  # moves made in that part
+    tired = False  # the last move was a jump: rest before squatting
     intro_moves = 0
     i = 0
     while i < len(downbeats):
@@ -108,35 +114,45 @@ def make_events(beats, downbeats, loud, difficulty="medium", seed=1):
 
         intro = t < INTRO_S
         if intro:
-            move = "still" if intro_moves % 3 == 0 else "squat"
+            move = "still" if intro_moves % 3 == 2 else "squat"  # start by moving
             intro_moves += 1
         elif loud[i]:
-            move = "still" if jumps >= level.jumps_in_a_row else "jump"
+            move = ROUND[part]
+            if move == "punch":
+                move = "punch_right" if done % 2 else "punch_left"
+            done += 1
+            wanted = {"jump": level.jumps_in_a_row, "punch": level.punches_in_a_row}
+            if done >= wanted.get(ROUND[part], 1):
+                part, done = (part + 1) % len(ROUND), 0
         else:
-            move = "still" if jumps else "squat"  # recover after jumping
+            move = "still" if tired else "squat"  # recover after jumping
 
-        if move == "still":
-            last = i + level.still_bars
+        tired = move == "jump"
+        if move in HELD:
+            last = i + (level.run_bars if move == "run" else level.still_bars)
             if last >= len(downbeats):
                 break
             end = downbeats[last]
             events.append({"t": t, "move": move, "dur": round(end - t, 3)})
-            jumps = 0
             i = last + 1
         else:
             end = t
             events.append({"t": t, "move": move})
             if move == "jump":
-                jumps += 1
                 i += rng.choice(level.jump_bars)
-            else:
-                jumps = 0
+            elif move == "squat":
                 i += level.intro_squat_bars if intro else rng.choice(level.squat_bars)
+            else:
+                i += 1  # a punch every bar
     return events
 
 
-def dumps(song, events, offset_s=0.0):
-    """The chart as JSON with one event on each line, to edit by hand."""
+def dumps(song, events, offset_s=0.0, bars=()):
+    """The chart as JSON with one event on each line, to edit by hand.
+
+    `bars`, when each bar starts, is for drawing only and goes on the last line.
+    """
     lines = ",\n".join("  " + json.dumps(event) for event in events)
     head = f'"song": {json.dumps(song, ensure_ascii=False)}, "offset_s": {offset_s}'
-    return f'{{{head}, "events": [\n{lines}\n]}}\n'
+    tail = f', "bars": {json.dumps([round(t, 3) for t in bars])}' if bars else ""
+    return f'{{{head}, "events": [\n{lines}\n]{tail}}}\n'

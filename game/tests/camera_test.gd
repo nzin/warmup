@@ -151,18 +151,27 @@ func _run() -> void:
 
 ## From the menu and back again without a key.
 func _hands_only() -> void:
-	var quit_row: int = _game._songs.size()
-	_game._selected = 0
+	_game._music = 0
 	await _raise("right")
-	_check(_game._selected == 1, "right hand: next song")
-	await _raise("right", 3.0)
-	_check(_game._selected == 2, "once per raise")
+	_check(_game._row == Game.Row.LEVEL, "right hand: next line")
 	var level: int = _game._difficulty
+	await _raise("left", 3.0)
+	_check(_game._difficulty == (level + 1) % 3, "left hand: next difficulty, once per raise")
+	await _raise("right")
 	await _raise("left")
-	_check(_game._difficulty == (level + 1) % 3, "left hand: next difficulty")
+	_check(_game._row == Game.Row.MUSIC and _game._music == 1, "left hand on Music: next song")
+	await _raise("right")
+	await _raise("left")
+	_check(_game._language == "fr", "left hand on Language: French")
 	var config := ConfigFile.new()
 	config.load(_settings)
-	_check(config.get_value("game", "difficulty", -1) == _game._difficulty, "which is remembered")
+	_check(config.get_value("game", "difficulty", -1) == _game._difficulty
+		and config.get_value("game", "language", "") == "fr", "both are remembered")
+	await _raise("left")
+	await _raise("left")
+	await _raise("right")
+	await _raise("right")
+	_check(_game._language == "en" and _game._row == Game.Row.START, "and round to Start")
 
 	await _raise("both", 0.5)
 	_check(_game._state == "menu", "hands up briefly: nothing")
@@ -181,11 +190,11 @@ func _hands_only() -> void:
 	await _raise("both")
 	_check(_game._state == "menu", "both hands again: menu")
 
-	while _game._selected != quit_row:
+	while _game._row != Game.Row.EXIT:
 		await _raise("right")
-	_check(_quits == 0, "Quit is only selected")
+	_check(_quits == 0, "Exit is only selected")
 	await _raise("both")
-	_check(_quits == 1, "both hands on Quit: quit")
+	_check(_quits == 1, "both hands on Exit: quit")
 
 
 func _end() -> void:

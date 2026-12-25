@@ -2,7 +2,12 @@ extends RefCounted
 ## The charts made by analyze/make_chart.py: which songs there are, and their moves.
 
 const DIFFICULTIES: Array[String] = ["easy", "medium", "hard"]
-const MOVES: Array[String] = ["jump", "squat", "still"]
+const MOVES: Array[String] = ["jump", "squat", "punch_left", "punch_right", "run", "still"]
+const HELD: Array[String] = ["run", "still"]  # these last a while: "dur" seconds
+const LABELS := {"jump": "JUMP", "squat": "SQUAT", "punch_left": "LEFT PUNCH",
+	"punch_right": "RIGHT PUNCH", "run": "RUN", "still": "STILL"}  # pass them to tr()
+const COLORS := {"jump": Color("38bdf8"), "squat": Color("f472b6"), "punch_left": Color("fb923c"),
+	"punch_right": Color("a78bfa"), "run": Color("2dd4bf"), "still": Color("a3a3a3")}
 const MIX_FOLDER := "assets/songs"  # the warm-up mix, cut into songs
 
 
@@ -24,8 +29,8 @@ static func song_path(song: String) -> String:
 	return path
 
 
-## {"song": path, "events": [{"t", "move", "dur"}]} with times in order and the offset applied.
-## Empty if the file is not a chart.
+## {"song": path, "events": [{"t", "move", "dur"}], "bars": [t]} with times in order and the
+## offset applied. "bars", when each bar starts, may be empty. Empty if the file is not a chart.
 static func read(path: String) -> Dictionary:
 	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if not (data is Dictionary and data.get("song") is String and data.get("events") is Array):
@@ -37,7 +42,11 @@ static func read(path: String) -> Dictionary:
 			return {}
 		events.append({"t": event.t + offset, "move": event.move, "dur": float(event.get("dur", 0.0))})
 	events.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.t < b.t)
-	return {"song": song_path(data.song), "events": events}
+	var bars: Array[float] = []
+	if data.get("bars") is Array:
+		for t: Variant in data.bars:
+			bars.append(float(t) + offset)
+	return {"song": song_path(data.song), "events": events, "bars": bars}
 
 
 ## {chart name: title to show}, from an optional file edited by hand.

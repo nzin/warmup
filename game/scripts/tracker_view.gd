@@ -37,7 +37,7 @@ var _poses := 0
 var _found := 0
 var _visible := 0
 var _age_total := 0.0
-var _moves := {"jump": 0, "squat": 0}
+var _moves := {"jump": 0, "squat": 0, "punch_left": 0, "punch_right": 0}
 var _done := false
 
 
@@ -105,7 +105,8 @@ func _on_pose(pose: Dictionary) -> void:
 	var now := _now()
 	_figure.show_pose(pose)
 	_symbol.set_still(pose.still)
-	_status.text = CameraPlayer.advice(pose)
+	_symbol.set_running(pose.get("running", false))
+	_status.text = CameraPlayer.say(CameraPlayer.advice(pose))
 
 	_window_count += 1
 	if now - _window_start >= 1.0:
@@ -146,9 +147,9 @@ func _process(_delta: float) -> void:
 func _finish() -> void:
 	var seconds := maxf(_now() - _first_pose_at - WARMUP_S, 0.001)
 	var count := maxi(_poses, 1)
-	print("REPORT poses=%d fps=%.1f found=%d%% visible=%d%% age_ms=%.0f jumps=%d squats=%d last_status=%s" % [
+	print("REPORT poses=%d fps=%.1f found=%d%% visible=%d%% age_ms=%.0f jumps=%d squats=%d punches=%d last_status=%s" % [
 		_poses, _poses / seconds, 100 * _found / count, 100 * _visible / count,
-		_age_total / count, _moves.jump, _moves.squat, _last_status])
+		_age_total / count, _moves.jump, _moves.squat, _moves.punch_left + _moves.punch_right, _last_status])
 	if _screenshot != "" and DisplayServer.get_name() != "headless":
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png(_screenshot)

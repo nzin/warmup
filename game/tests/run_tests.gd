@@ -6,14 +6,21 @@ const Judge := preload("res://scripts/judge.gd")
 const TimingTest := preload("res://scripts/timing_test.gd")
 const HandHold := preload("res://scripts/hand_hold.gd")
 const ResultsView := preload("res://scripts/results_view.gd")
+const HighwayView := preload("res://scripts/highway_view.gd")
+const CameraPlayer := preload("res://scripts/camera_player.gd")
+const Texts := preload("res://scripts/texts.gd")
+const SongClock := preload("res://scripts/song_clock.gd")
 
 var _failures := 0
 var _checks := 0
 
 
 func _init() -> void:
-	for test: Callable in [_hits_and_misses, _still, _waits_for_the_camera, _watched_holds,
-			_timing_test, _hand_holds, _results, _reads_a_chart, _rejects_bad_charts]:
+	for test: Callable in [_hits_and_misses, _still, _punches_and_runs, _waits_for_the_camera, _watched_holds,
+			_timing_test, _hand_holds, _results, _reads_a_chart, _rejects_bad_charts,
+			_highway_places_moves, _highway_shows_verdicts, _highway_bar_lines,
+			_every_text_is_translated, _translated,
+			_clock_after_a_wait]:
 		test.call()
 	print("%d checks, %d failed" % [_checks, _failures])
 	quit(1 if _failures else 0)
@@ -53,6 +60,23 @@ func _still() -> void:
 	_check(judge.update(14.1) == ["Perfect"], "standing still to the end is perfect")
 	_check(judge.press("jump", 17.0) == "Miss", "moving during a hold spoils it")
 	_check(judge.update(21.0).is_empty(), "and it is judged once")
+
+
+func _punches_and_runs() -> void:
+	var judge := _judge_of([[10.0, "punch_left"], [12.0, "punch_right"], [14.0, "run", 4.0], [20.0, "run", 4.0], [26.0, "run", 4.0]])
+	_check(judge.press("punch_right", 10.0) == "", "the other arm is the wrong move")
+	_check(judge.press("punch_left", 10.0) == "Perfect", "a left punch")
+	_check(judge.press("punch_right", 12.2) == "Good", "a right punch")
+	# From 1.2 s in, running for all, half and none of ten looks.
+	for hold: Array in [[14.0, 10], [20.0, 5], [26.0, 0]]:
+		judge.watch(hold[0] + 0.8, true, false)  # not up to speed yet: not counted
+		for look in 10:
+			judge.watch(hold[0] + 1.3 + look * 0.25, false, look < hold[1])
+	_check(judge.update(17.0).is_empty(), "a run is judged at its end")
+	_check(judge.update(40.0) == ["Perfect", "Good", "Miss"], "by the share of it spent running")
+	_check(judge.by_move().run == {"hit": 2, "of": 3}, "runs counted")
+	var results: Array[Dictionary] = [{"moves": judge.by_move()}]
+	_check(ResultsView.summary(results) == "Hit 80%     Punches 2/2     Run 2/3", "punches together, got " + ResultsView.summary(results))
 
 
 func _waits_for_the_camera() -> void:
@@ -140,9 +164,123 @@ func _reads_a_chart() -> void:
 	_check(chart.song == OS.get_environment("HOME").path_join("a.mp3"), "~ is the home folder")
 	_check(chart.events[0] == {"t": 4.5, "move": "jump", "dur": 0.0}, "sorted, offset added")
 	_check(chart.events[1].dur == 4.0, "a hold keeps its length")
+	_check(chart.bars.is_empty(), "bar starts may be left out")
+	var barred := Chart.read(_write('{"song": "a.mp3", "offset_s": 0.5, "events": [], "bars": [1, 3]}'))
+	_check(barred.bars == ([1.5, 3.5] as Array[float]), "bar starts, offset added")
 	_check(Chart.song_path("assets/x.mp3") == Chart.repo_dir().path_join("assets/x.mp3"), "relative path")
 
 
 func _rejects_bad_charts() -> void:
 	for text: String in ['[]', '{"song": "a.mp3"}', '{"song": "a.mp3", "events": [{"t": 1, "move": "fly"}]}']:
 		_check(Chart.read(_write(text)).is_empty(), "rejects " + text)
+
+
+func _highway_of(judge: Judge) -> HighwayView:
+	var highway := HighwayView.new()
+	highway.events = judge.events
+	return highway
+
+
+func _highway_places_moves() -> void:
+	var highway := _highway_of(_judge_of([[10.0, "jump"], [12.0, "still", 2.0]]))
+	var jump: Node3D = highway._notes[0].node
+	var hold: Node3D = highway._notes[1].node
+	highway.show_time(4.0)
+	_check(not jump.visible and not hold.visible, "nothing further off than the look-ahead")
+	highway.show_time(8.0)
+	_check(jump.visible and is_equal_approx(jump.position.z, -2.0 * HighwayView.SPEED), "two seconds up the highway")
+	highway.show_time(10.0)
+	_check(is_zero_approx(jump.position.z), "on the line at its time")
+	highway.show_time(13.0)
+	var strip: MeshInstance3D = highway._notes[1].strip
+	_check(hold.visible and is_zero_approx(hold.position.z), "a hold waits on the line")
+	_check(is_equal_approx((strip.mesh as BoxMesh).size.z, HighwayView.SPEED), "with what is left of it, one second")
+	highway.show_time(14.1)
+	_check(not hold.visible, "and goes when it is over")
+	highway.free()
+	highway = _highway_of(_judge_of([[10.0, "punch_left"], [11.0, "punch_right"], [12.0, "run", 2.0]]))
+	var left: Label3D = highway._notes[0].label
+	var right: Label3D = highway._notes[1].label
+	_check(left.text == "LEFT PUNCH" and left.position.x < 0.0, "a left punch comes down the left")
+	_check(right.text == "RIGHT PUNCH" and right.position.x > 0.0, "and a right one the right")
+	highway.show_time(13.0)
+	var run: Node3D = highway._notes[2].node
+	_check(run.visible and is_zero_approx(run.position.z), "a run waits on the line too")
+	highway.free()
+
+
+func _highway_shows_verdicts() -> void:
+	var judge := _judge_of([[10.0, "jump"], [20.0, "squat"]])
+	var highway := _highway_of(judge)
+	var jump: Node3D = highway._notes[0].node
+	var squat: Node3D = highway._notes[1].node
+	var squat_label: Label3D = highway._notes[1].label
+	judge.press("jump", 9.9)
+	highway.show_time(9.9)
+	_check(not jump.visible and highway._flash > 0.0, "a hit clears the move and flashes the line")
+	highway.show_time(20.2)
+	_check(squat.visible and squat_label.modulate.a < 1.0, "a move past the line fades")
+	judge.update(30.0)
+	highway.show_time(20.2)
+	_check(squat.visible and squat_label.modulate.a < 0.3, "more so when missed")
+	highway.show_time(20.6)
+	_check(not squat.visible, "and then it is gone")
+	highway.free()
+
+
+func _highway_bar_lines() -> void:
+	var highway := HighwayView.new()
+	highway.bars = [1.0, 3.0, 4.0, 6.0] as Array[float]  # a half bar in the middle
+	var lines := highway._lines.map(func(line: Vector2) -> String: return "%.1f%s" % [line.x, "!" if line.y == 1.0 else ""])
+	_check(lines == ["1.0!", "1.5", "2.0", "2.5", "3.0!", "3.5", "4.0!", "4.5", "5.0", "5.5", "6.0!"],
+		"bar starts and the beats between, got %s" % [lines])
+	highway.show_time(3.0)
+	var on_line := highway._line_nodes.filter(func(node: MeshInstance3D) -> bool:
+		return node.visible and is_zero_approx(node.position.z))
+	_check(on_line.size() == 1 and on_line[0].scale.z == 3.0, "a bar line, wider than the rest, crosses on time")
+	highway.free()
+
+
+## The %d, %s and %% of a sentence, which its translations must keep in the same order.
+func _blanks(text: String) -> String:
+	var found := RegEx.create_from_string("%[ds%]").search_all(text)
+	return "".join(found.map(func(match_: RegExMatch) -> String: return match_.get_string()))
+
+
+func _every_text_is_translated() -> void:
+	for english: String in Texts.WORDS:
+		for words: String in Texts.WORDS[english]:
+			_check(words != "" and _blanks(words) == _blanks(english), "translation of " + english)
+	# What the scripts pass to tr() as it is, and what they build it from.
+	var used: Array[String] = ["Perfect", "Good", "Miss"]
+	used.append_array(Chart.LABELS.values())
+	used.append_array(ResultsView.GROUPS.keys())
+	used.append_array(Chart.DIFFICULTIES)
+	var quoted := RegEx.create_from_string("(?:\\btr|translate|_fail)\\(\"((?:[^\"\\\\]|\\\\.)*)\"")
+	for file in DirAccess.get_files_at("res://scripts"):
+		if file.get_extension() == "gd":
+			for found in quoted.search_all(FileAccess.get_file_as_string("res://scripts/" + file)):
+				used.append(found.get_string(1).c_unescape())
+	_check(used.size() > 40, "found the texts, %d" % used.size())
+	for english in used:
+		_check(Texts.WORDS.has(english), "no translation for " + english)
+
+
+func _translated() -> void:
+	Texts.install()
+	TranslationServer.set_locale("fr")
+	var pose := {"found": true, "phase": "calibrating", "visible": true, "framing": "ok", "progress": 0.4}
+	_check(CameraPlayer.say(CameraPlayer.advice(pose)) == "Ne bouge plus... 40%", "camera advice in French")
+	var moves := {"jump": {"hit": 1, "of": 2}, "squat": {"hit": 0, "of": 0}, "still": {"hit": 0, "of": 0}}
+	var results: Array[Dictionary] = [{"moves": moves}]
+	_check(ResultsView.summary(results) == "Réussite 50%     Sauts 1/2", "results in French")
+	TranslationServer.set_locale("es")
+	_check(CameraPlayer.say(CameraPlayer.advice(pose)) == "No te muevas... 40%", "and in Spanish")
+	TranslationServer.set_locale("en")
+	_check(ResultsView.summary(results) == "Hit 50%     Jumps 1/2", "and English back")
+
+
+## As measured on the first song, 8 s after the game started: the audio had not mixed for 5 s.
+func _clock_after_a_wait() -> void:
+	_check(SongClock.position_at(0.003, 4.943) < 0.11, "the song does not start seconds ahead")
+	_check(is_equal_approx(SongClock.position_at(2.0, 0.008), 2.008), "between mixes, time goes on")

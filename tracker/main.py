@@ -103,12 +103,12 @@ def main():
 
     count, since, start = 0, time.monotonic(), time.monotonic()
     try:
-        for seq, (points, aspect, captured_at) in enumerate(source):
+        for seq, (points, aspect, captured_at, world) in enumerate(source):
             if not keep_running():
                 break
             if "calibrate" in list(commands()):
                 detector.recalibrate()
-            moves = detector.update(captured_at, points, aspect)
+            moves = detector.update(captured_at, points, aspect, world)
             now = time.monotonic()
             send(pose_message(seq, points, aspect, captured_at, now, detector))
             for move in moves:
@@ -116,7 +116,7 @@ def main():
                 print(f"{move.name} at {move.t - start:.2f} s")
             if session:
                 t = captured_at - start
-                writer.frame(t, points, aspect)
+                writer.frame(t, points, aspect, world)
                 call = session.step(t, detector.phase, detector.framing)
                 if call:
                     label, sentence = call

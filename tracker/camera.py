@@ -34,7 +34,7 @@ def _open_camera(index, on_waiting, keep_running):
 
 
 def frames(index, model_path, on_waiting, keep_running):
-    """Yield (points, aspect, captured_at) for each camera frame."""
+    """Yield (points, aspect, captured_at, world) for each camera frame. `world` is in 3D."""
     if not model_path.is_file():
         raise CameraError("error", f"Pose model not found: {model_path}")
     options = vision.PoseLandmarkerOptions(
@@ -60,7 +60,9 @@ def frames(index, model_path, on_waiting, keep_running):
                 result = landmarker.detect_for_video(image, last_ms)
                 poses = result.pose_landmarks
                 points = [(p.x, p.y, p.visibility) for p in poses[0]] if poses else []
+                worlds = result.pose_world_landmarks
+                world = [(p.x, p.y, p.z) for p in worlds[0]] if worlds else []
                 height, width = frame.shape[:2]
-                yield points, width / height, captured_at
+                yield points, width / height, captured_at, world
         finally:
             capture.release()

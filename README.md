@@ -1,4 +1,4 @@
-# Warmup
+# Shake Your Booty
 
 A camera-driven rhythm fitness game. See [PLAN.md](PLAN.md). Current state: all five milestones are built. Playing with your body, hands-free, has so far been tested with a fake figure and a scripted player only.
 
@@ -28,23 +28,44 @@ make
 
 The game opens in full screen. Allow camera access when macOS asks. Step back until your shoulders and hips show, with room below your hips to squat. A small figure at the top right shows what the camera sees.
 
-| In the song list | Raise | Key |
+The menu has five lines:
+
+| Line | What it does |
+|---|---|
+| Start | Plays, from the chosen song on |
+| Level | easy, medium or hard |
+| Music | The first song to play |
+| Language | English, French or Spanish |
+| Exit | Quits |
+
+| In the menu | Raise | Key |
 |---|---|---|
-| Play the selected song, or quit | both hands | Enter |
-| Select the next song, then "Quit" | your right hand | Up, Down |
-| Change the difficulty | your left hand | Left, Right |
+| Go to the next line | your right hand | Up, Down |
+| Change the level, music or language | your left hand | Left, Right |
+| Choose: quit on "Exit", else play | both hands | Enter |
 
-Hold a hand up for a second, and lower it before the next choice. A yellow bar at the bottom fills as you hold. After you choose a song, lower your arms and hold still for 3 s: the music starts by itself. The difficulty you pick is remembered.
+Hold a hand up for a second, and lower it before the next choice. A yellow bar at the bottom fills as you hold. When the music is about to start, lower your arms and hold still for 3 s. Level, music and language are remembered. Song names stay as written in `charts/titles.json`, and the tracker screen is in English only.
 
-Jump or squat as each shape reaches the line, and stand still while a "still" bar crosses it. Perfect is within 150 ms, good within 350 ms; the verdict shows about a second later, because a jump is only sure once you land. A "still" bar is scored by how much of it you spent still. If you leave the picture, the music waits for you. The songs of the mix follow one another.
+Make each move as its shape reaches the white line:
 
-**To stop,** hold both hands up for 3 s during a song. The results show each song played, how many moves were perfect, good and missed, and the share of jumps, squats and "still" bars you hit. They also come up after the last song of the mix. Raise both hands to get back to the song list.
+| On the track | What to do |
+|---|---|
+| Blue arrow up | Jump |
+| Pink arrow down | Squat |
+| Orange glove, on the left | Punch with your left arm, towards the camera |
+| Purple glove, on the right | Punch with your right arm, towards the camera |
+| Teal strip with arrowheads | Run on the spot while it crosses the line |
+| Grey "still" strip | Stand still while it crosses the line |
 
-On the keyboard, Space pauses, N skips to the next song, and Escape goes back to the list without results. K switches to playing with keys: Up for a jump, Down for a squat, nothing for "still". `-- --keyboard` leaves the camera off altogether. Cmd+Q quits from any screen, and `--windowed` before `--` opens a window instead of the full screen.
+For a punch, start with your fists low in front of you or by your shoulders, then send one quickly towards the camera at shoulder height, and bring it back. Run with a bounce: the camera reads it from your shoulders and hips. Jumps, squats and punches are perfect within 150 ms, good within 350 ms; the verdict shows about a second later, because a jump is only sure once you land. A strip is scored by how much of it you spent running or still. If you leave the picture, the music waits for you. The songs of the mix follow one another.
+
+**To stop,** hold both hands up for 3 s during a song. The results show each song played, how many moves were perfect, good and missed, and the share you hit of each kind. They also come up after the last song of the mix. Raise both hands to get back to the menu.
+
+On the keyboard, Space pauses, N skips to the next song, and Escape goes back to the menu without results. K switches to playing with keys: Up for a jump, Down for a squat, Left and Right for punches, R held down to run, nothing for "still". `-- --keyboard` leaves the camera off altogether, and `-- --flat` brings back the flat track. Cmd+Q quits from any screen.
 
 ### Timing test
 
-Press T in the song list and jump on each of the eight clicks. The game measures how late it sees your jumps, camera and speakers included, and corrects for it from then on. Do it once, and again if you change speakers or headphones.
+Press T in the menu and jump on each of the eight clicks. The game measures how late it sees your jumps, camera and speakers included, and corrects for it from then on. Do it once, and again if you change speakers or headphones.
 
 ## Camera tracker screen
 
@@ -52,7 +73,7 @@ Press T in the song list and jump on each of the eight clicks. The game measures
 open -n -a Godot --args --path "$PWD/game" -- --tracker
 ```
 
-This screen shows what the tracker detects, without music. Stand so that your shoulders and hips show, with room below your hips to squat, and hold still for 3 s. The figure turns green, and each jump, squat or still stance shows as a large symbol. Feet are not needed. The tracker's log is in `~/Library/Application Support/Godot/app_userdata/Warmup/tracker.log`.
+This screen shows what the tracker detects, without music. Stand so that your shoulders and hips show, with room below your hips to squat, and hold still for 3 s. The figure turns green, and each jump, squat, punch, run or still stance shows as a large symbol. Feet are not needed. The tracker's log is in `~/Library/Application Support/Godot/app_userdata/Warmup/tracker.log`.
 
 Add `--synthetic` after `--tracker`, or on its own for the game, to use a fake figure instead of the camera.
 
@@ -84,16 +105,16 @@ Then for each song:
 
 This writes an easy, a medium and a hard chart in `charts/`, and a copy of the song with a click on every beat (higher on the first beat of a bar) to check by ear. The clicks file contains the song, so it cannot be written inside the repository. Existing charts are kept unless you add `--force`.
 
-A chart can be edited by hand. Each event is a move, `t` is its time in seconds, and `dur` how long to stand still. `offset_s` is added to every `t`: raise it if all moves come early. `~` in `song` is your home folder.
+A chart can be edited by hand. Each event is a move, `t` is its time in seconds, and `dur` how long to run or stand still. The moves are `jump`, `squat`, `punch_left`, `punch_right`, `run` and `still`. `offset_s` is added to every `t`: raise it if all moves come early. `bars`, when each bar starts, only draws the lines across the track and may be left out. `~` in `song` is your home folder.
 
 If `beat_this` fails, `librosa` is used instead, after `uv sync --group fallback`. It finds beats but not bar starts, so bars are assumed to be 4 beats from the first one.
 
 ## Record a session
 
-This takes about 4 minutes. Turn the volume up, then from the repository root:
+This takes about 5 minutes: jumps, squats, left and right punches ("Left!", "Right!"), five short runs, standing still and a few look-alikes. Turn the volume up, then from the repository root:
 
 ```bash
-open -n -a Godot --args --path "$PWD/game" -- --record
+make record
 ```
 
 Step back and follow the spoken calls, one move for each call. The body points (no video) are saved in `tracker/recordings/`, which git ignores. Score a session against the milestone targets with:

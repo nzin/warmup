@@ -1,7 +1,8 @@
 """Turns tracked body points into moves. Pure logic: no camera and no clock of its own.
 
-Only shoulders and hips decide moves, because feet do not fit in the frame. Raised hands,
-which work the menus, are read from the arms.
+Jumps, squats and running are read from the shoulders and hips, because feet do not fit in
+the frame. Punches and raised hands, which work the menus, are read from the arms. Punches
+go towards the camera, so they need the 3D points that MediaPipe estimates (metres, y down).
 Heights are measured from the calibrated standing position, in torso lengths, up positive.
 """
 
@@ -38,6 +39,27 @@ class Settings:
     squat_release: float = 0.1
     squat_confirm_s: float = 0.6  # a jump within this time means the dip was its wind-up
     landing_s: float = 0.5  # knees bend on landing: not a squat
+
+    # A punch: a fist comes quickly up to shoulder height, towards the camera. All lengths
+    # are shares of the arm's length. Seen from the front, a punch can read as only 0.8
+    # stretched.
+    punch_level: float = 0.35  # a punch: the wrist at most this far under the shoulder,
+    punch_high: float = 0.6  # not this far over it,
+    punch_forward: float = 0.6  # this far in front,
+    punch_open: float = 0.76  # the elbow not folded,
+    punch_off_face: float = 0.5  # and the hand not at the face, which looks much the same
+    punch_move: float = 0.2  # come this far up or forward
+    punch_s: float = 0.3  # within this time: slower is not a punch
+    punch_low: float = 0.4  # over when the wrist is this far under the shoulder again,
+    punch_back: float = 0.45  # or no further than this in front of it
+    punch_confirm_s: float = 0.15  # both arms within this time: not a punch
+
+    # Running on the spot: the body bobs up and down, quickly and not far.
+    run_bounce: float = 0.04
+    run_bounce_max: float = 0.25
+    run_shortest_s: float = 0.08  # one way, up or down
+    run_longest_s: float = 0.45
+    run_swings: int = 4  # in a row before it counts as running
 
     still_window_s: float = 0.3
     still_speed: float = 0.25  # torso lengths per second
@@ -128,6 +150,7 @@ class Detector:
         self.progress = 0.0
         self.baseline = None
         self.motion = 0.0
+        self.running = False
         self.calm = False  # standing and not moving, right now
         self.still = False  # calm for a while
         self._samples = []
@@ -145,13 +168,24 @@ class Detector:
         self._squat_t = None  # squat not yet confirmed
         self._squatting = False
         self._landed_t = -math.inf
+        self._wrists = {side: deque() for side, *_ in ARM_CHAINS}  # (t, below, ahead), lately
+        self._out = {side: False for side, *_ in ARM_CHAINS}  # punched, and not yet back
+        self._punched = {}  # side: when, for punches not yet confirmed
+        self._turn = None  # (t, height) where the body last turned round
+        self._edge = None  # the highest or lowest it has been since
+        self._way = 1  # 1 going up, -1 going down
+        self._swings = 0  # quick, short ways up or down in a row
+        self.running = False
 
     def recalibrate(self):
         """Forget where the player stood: the next quiet seconds set it again."""
         self._reset()
 
-    def update(self, t, points, aspect):
-        """Feed one frame captured at time t. Returns the moves confirmed by it."""
+    def update(self, t, points, aspect, world=()):
+        """Feed one frame captured at time t. Returns the moves confirmed by it.
+
+        `world` holds the same points in 3D, as (x, y, z). Without it no punch is seen.
+        """
         self.framing = framing(points, aspect, self.settings.room_below_hips)
         self.raised = raised_hands(points)
         body = measure(points, aspect)
@@ -171,7 +205,8 @@ class Detector:
             return []
 
         self._measure_motion(t, points, aspect)
-        moves = self._moves(t, self._smooth)
+        moves = self._moves(t, self._smooth) + self._punches(t, points, world)
+        self._bounce(t, self._smooth)
         self._judge_stillness(t, self._smooth)
         self._adapt(dt, self._smooth)
         return moves
@@ -255,6 +290,69 @@ class Detector:
             self._squat_t = None
         return moves
 
+    def _punches(self, t, points, world):
+        s = self.settings
+        if len(world) != POINT_COUNT:
+            return []
+        for side, shoulder, elbow, wrist in ARM_CHAINS:
+            if min(points[i][2] for i in (shoulder, elbow, wrist)) < MIN_VISIBILITY:
+                self._wrists[side].clear()
+                continue
+            top, middle, hand = world[shoulder], world[elbow], world[wrist]
+            arm = math.dist(top, middle) + math.dist(middle, hand)
+            if arm <= 0.0:
+                continue
+            below = (hand[1] - top[1]) / arm  # y down
+            ahead = (top[2] - hand[2]) / arm  # z negative towards the camera
+            before = self._wrists[side]
+            before.append((t, below, ahead))
+            while t - before[0][0] > s.punch_s:
+                before.popleft()
+            if below >= s.punch_low or ahead <= s.punch_back:
+                self._out[side] = False
+            elif (
+                not self._out[side]
+                and -s.punch_high <= below <= s.punch_level
+                and ahead >= s.punch_forward
+                and math.dist(top, hand) >= s.punch_open * arm
+                and math.dist(world[NOSE], hand) >= s.punch_off_face * arm
+                and any(
+                    was_below - below >= s.punch_move or ahead - was_ahead >= s.punch_move
+                    for _, was_below, was_ahead in before
+                )
+            ):
+                self._punched[side] = t
+                self._out[side] = True
+
+        times = list(self._punched.values())
+        if len(times) == 2 and abs(times[0] - times[1]) <= s.punch_confirm_s:
+            self._punched.clear()  # both arms at once: something else
+        moves = []
+        for side, when in list(self._punched.items()):
+            if t - when >= s.punch_confirm_s:
+                moves.append(Move(f"punch_{side}", when))
+                del self._punched[side]
+        return moves
+
+    def _bounce(self, t, body):
+        """Running on the spot: several quick, short ways up and down in a row."""
+        s = self.settings
+        height = sum(self._heights(body)) / 2
+        if self._turn is None:
+            self._turn = self._edge = (t, height)
+        if (height - self._edge[1]) * self._way >= 0:
+            self._edge = (t, height)
+        elif (self._edge[1] - height) * self._way >= s.run_bounce:  # it has turned round
+            size = abs(self._edge[1] - self._turn[1])
+            took = self._edge[0] - self._turn[0]
+            quick = s.run_shortest_s <= took <= s.run_longest_s
+            quick = quick and s.run_bounce <= size <= s.run_bounce_max
+            self._swings = self._swings + 1 if quick else 0
+            self._turn, self._edge = self._edge, (t, height)
+            self._way = -self._way
+        recent = t - self._turn[0] <= 2 * s.run_longest_s
+        self.running = self._swings >= s.run_swings and recent
+
     def _measure_motion(self, t, points, aspect):
         """Average speed of the upper body over a short window, which hides jitter."""
         now = {
@@ -276,7 +374,8 @@ class Detector:
     def _judge_stillness(self, t, body):
         s = self.settings
         standing = all(abs(height) < s.still_band for height in self._heights(body))
-        self.calm = standing and self.motion < s.still_speed
+        # A steady bounce can look like no motion over the window: running is never calm.
+        self.calm = standing and self.motion < s.still_speed and not self.running
         if not self.calm:
             self._still_since = None
         elif self._still_since is None:
@@ -287,6 +386,6 @@ class Detector:
         """Follow a player who drifts, but only while quiet and near standing height."""
         s = self.settings
         quiet = self.motion < s.still_speed and self._jump_t is None and not self._squatting
-        quiet = quiet and self.raised == "none"
+        quiet = quiet and self.raised == "none" and not self.running
         if quiet and all(abs(height) < s.adapt_range for height in self._heights(body)):
             self.baseline = _blend(self.baseline, body, 1 - math.exp(-dt / s.adapt_s))

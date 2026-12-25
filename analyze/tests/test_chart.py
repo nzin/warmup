@@ -61,24 +61,41 @@ class RuleTests(unittest.TestCase):
     def test_first_30_seconds_have_only_still_and_squats(self):
         for *_, events in every_chart():
             intro = [e["move"] for e in events if e["t"] < INTRO_S]
-            self.assertEqual(intro[0], "still")
+            # Two squats, then a hold, as far as a slow song gets within the intro.
+            self.assertEqual(intro[:3], ["squat", "squat", "still"][: len(intro)])
             self.assertIn("squat", intro)
             self.assertNotIn("jump", intro)
             self.assertGreaterEqual(events[0]["t"], LEAD_IN_S)
 
-    def test_jumps_in_loud_parts_and_squats_in_quiet_parts(self):
+    def test_the_first_move_is_on_the_first_bar_after_the_lead_in(self):
+        for _, downbeats, _, _, events in every_chart():
+            self.assertEqual(events[0]["t"], min(round(t, 3) for t in downbeats if t >= LEAD_IN_S))
+
+    def test_squats_in_quiet_parts_and_the_rest_in_loud_parts(self):
         for _, downbeats, loud, _, events in every_chart():
             bar = {round(t, 3): i for i, t in enumerate(downbeats)}
             for event in events:
                 if event["t"] >= INTRO_S and event["move"] != "still":
-                    self.assertEqual(event["move"] == "jump", loud[bar[event["t"]]])
+                    self.assertEqual(event["move"] != "squat", loud[bar[event["t"]]])
 
-    def test_only_still_is_held(self):
+    def test_still_and_run_are_held(self):
         for *_, events in every_chart():
             for event in events:
-                self.assertEqual("dur" in event, event["move"] == "still")
-                if event["move"] == "still":
+                self.assertEqual("dur" in event, event["move"] in ("still", "run"))
+                if "dur" in event:
                     self.assertGreater(event["dur"], 0)
+
+    def test_loud_parts_take_turns_and_punches_alternate(self):
+        beats, downbeats, _ = song()
+        events = make_events(beats, downbeats, [True] * len(downbeats), "medium")
+        later = [e["move"] for e in events if e["t"] >= 40]
+        turns = [move for move, _ in groupby(m.split("_")[0] for m in later)]
+        start = turns.index("jump")
+        self.assertEqual(turns[start : start + 5], ["jump", "punch", "run", "still", "jump"])
+        punches = [m for m in later if m.startswith("punch")]
+        self.assertEqual(punches[:6], ["punch_left", "punch_right"] * 3)
+        for flags in every_chart():
+            self.assertTrue(all(e["move"] != "punch" for e in flags[-1]))
 
     def test_quiet_part_at_medium_has_a_squat_every_two_bars(self):
         beats, downbeats, _ = song()
@@ -89,7 +106,7 @@ class RuleTests(unittest.TestCase):
     def test_loud_part_at_medium_has_jumps_every_one_or_two_bars_and_recovery(self):
         beats, downbeats, _ = song()
         events = make_events(beats, downbeats, [True] * len(downbeats), "medium")
-        later = [e for e in events if e["t"] >= 40]
+        later = [e for e in events if e["t"] >= 36]
         gaps = {
             round(b["t"] - a["t"], 3)
             for a, b in zip(later, later[1:])
@@ -153,6 +170,12 @@ class FileTests(unittest.TestCase):
         self.assertEqual(
             json.loads(text), {"song": "~/Music/Café.mp3", "offset_s": 0.0, "events": events}
         )
+        self.assertEqual(len(text.splitlines()), len(events) + 2)
+
+    def test_bar_starts_are_written_after_the_events(self):
+        events = [{"t": 2.0, "move": "squat"}]
+        text = dumps("a.mp3", events, bars=[0.0, 2.00049, 4.0])
+        self.assertEqual(json.loads(text)["bars"], [0.0, 2.0, 4.0])
         self.assertEqual(len(text.splitlines()), len(events) + 2)
 
 

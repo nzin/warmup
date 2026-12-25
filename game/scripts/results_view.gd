@@ -2,17 +2,19 @@ extends CenterContainer
 ## The songs just played, a row each, with totals and a count for each kind of move.
 
 const FONT_SIZE := 26
-const MOVE_NAMES := {"jump": "Jumps", "squat": "Squats", "still": "Still"}
+const GROUPS := {"Jumps": ["jump"], "Squats": ["squat"], "Punches": ["punch_left", "punch_right"],
+	"Run": ["run"], "Still": ["still"]}  # the counts shown, and the moves in each
 
 var _grid := GridContainer.new()
 var _summary := Label.new()
+var _heading: Label
 
 
 func _ready() -> void:
 	var column := VBoxContainer.new()
 	add_child(column)
-	var heading := _label("RESULTS", 40)
-	column.add_child(heading)
+	_heading = _label("", 40)
+	column.add_child(_heading)
 	_grid.columns = 4
 	_grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_grid.add_theme_constant_override("h_separation", 48)
@@ -20,6 +22,8 @@ func _ready() -> void:
 	column.add_child(_grid)
 	_summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_summary.add_theme_font_size_override("font_size", 32)
+	_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_summary.custom_minimum_size.x = 1180
 	column.add_child(_summary)
 
 
@@ -28,7 +32,8 @@ func show_results(results: Array[Dictionary]) -> void:
 	for cell in _grid.get_children():
 		_grid.remove_child(cell)
 		cell.queue_free()
-	_row(["Song", "Perfect", "Good", "Missed"])
+	_heading.text = tr("RESULTS")
+	_row([tr("Song"), tr("Perfect"), tr("Good"), tr("Missed")])
 	var total := {"Perfect": 0, "Good": 0, "Miss": 0}
 	for result in results:
 		var counts: Dictionary = result.counts
@@ -36,7 +41,7 @@ func show_results(results: Array[Dictionary]) -> void:
 		for verdict: String in total:
 			total[verdict] += counts[verdict]
 	if results.size() > 1:
-		_row(["Total", total.Perfect, total.Good, total.Miss])
+		_row([tr("Total"), total.Perfect, total.Good, total.Miss])
 	_summary.text = summary(results)
 
 
@@ -45,17 +50,19 @@ static func summary(results: Array[Dictionary]) -> String:
 	var parts: PackedStringArray = []
 	var hit := 0
 	var of := 0
-	for move: String in MOVE_NAMES:
-		var move_hit := 0
-		var move_of := 0
+	for group: String in GROUPS:
+		var group_hit := 0
+		var group_of := 0
 		for result in results:
-			move_hit += result.moves[move].hit
-			move_of += result.moves[move].of
-		hit += move_hit
-		of += move_of
-		if move_of > 0:
-			parts.append("%s %d/%d" % [MOVE_NAMES[move], move_hit, move_of])
-	parts.insert(0, "Hit %d%%" % roundi(100.0 * hit / maxi(of, 1)))
+			for move: String in GROUPS[group]:
+				if result.moves.has(move):
+					group_hit += result.moves[move].hit
+					group_of += result.moves[move].of
+		hit += group_hit
+		of += group_of
+		if group_of > 0:
+			parts.append("%s %d/%d" % [TranslationServer.translate(group), group_hit, group_of])
+	parts.insert(0, str(TranslationServer.translate("Hit %d%%")) % roundi(100.0 * hit / maxi(of, 1)))
 	return "     ".join(parts)
 
 

@@ -1,6 +1,6 @@
-# Warmup: camera-driven rhythm fitness game
+# Shake Your Booty: camera-driven rhythm fitness game
 
-A song plays, a track scrolls toward a hit line (as in Guitar Hero) with three symbols, **jump**, **squat** and **stand still**, and the laptop camera checks that you do them in time.
+A song plays, a track scrolls toward a hit line (as in Guitar Hero) with symbols for **jump**, **squat**, **left punch**, **right punch**, **run** and **stand still**, and the laptop camera checks that you do them in time.
 
 ## Starting point
 
@@ -47,6 +47,10 @@ Audio files are never committed. The game loads it from its path with `AudioStre
 | Jump | Shoulders **and** hips rise more than 0.2 quickly, then come back within 0.8 s |
 | Squat | Hips drop more than 0.2 and shoulders more than 0.25 |
 | Still | Standing height, and shoulders, arms and hips barely move |
+| Punch | A wrist comes quickly up to shoulder height and well in front of the shoulder, elbow not folded and hand away from the face, read from MediaPipe's 3D points. Both arms at once do not count |
+| Run | The body bobs up and down at least 4 times in a row, each 0.04 to 0.25 torso lengths and under 0.45 s |
+
+On a second recording of 2026-12-24, after tuning punches on it: 10 of 10 squats, 10 of 10 jumps, 24 of 24 punches, 5 of 5 runs, no running or move while standing, and 1 false punch during the look-alikes. The thresholds were tuned on that session, so a new one is the real test.
 
 - Smooth the points, and require a return to standing before the same move can fire again.
 - Report "not visible" when shoulders or hips are out of frame, instead of guessing.
@@ -65,7 +69,7 @@ Audio files are never committed. The game loads it from its path with `AudioStre
 - Estimate song sections from loudness, then assign moves by rule:
   - first 30 s: stand still and slow squats;
   - quiet parts: a squat every 2 bars;
-  - loud parts: jumps every 1 or 2 bars;
+  - loud parts take turns at jumps (every 1 or 2 bars), punches (a bar each, left then right), a run of 2 or 4 bars and a rest;
   - "stand still" as a held note, used for recovery;
   - at most 4 jumps in a row, and at least 2 beats between moves.
 - Difficulty (easy, medium, hard) changes the spacing. A fixed random seed gives the same chart every time.
@@ -81,7 +85,7 @@ Audio files are never committed. The game loads it from its path with `AudioStre
 
 - **Track:** one lane, since moves come one at a time. Large icons (up arrow, down arrow, pause bar), readable from 3 m.
 - **Sync:** note positions come from the audio clock, never from frame deltas or tweens: `get_playback_position() + AudioServer.get_time_since_last_mix() - AudioServer.get_output_latency()`.
-- **Scoring:** Perfect within ±150 ms, Good within ±350 ms, otherwise Miss. "Still" is scored by the share of the hold spent still. A jump is timed when the rise passes its threshold, a squat when it passes the depth threshold. Both moves are confirmed late (a jump on landing, a squat after 0.6 s), so the game waits 1 s past the window before calling a miss.
+- **Scoring:** Perfect within ±150 ms, Good within ±350 ms, otherwise Miss. "Still" is scored by the share of the hold spent still. A run is scored like "still", by the share of it spent running (70 % perfect, 40 % good, after 1.2 s to get going). A jump is timed when the rise passes its threshold, a squat when it passes the depth threshold. Both moves are confirmed late (a jump on landing, a squat after 0.6 s), so the game waits 1 s past the window before calling a miss.
 - **Screens:** song choice, framing and calibration, play, results.
 - **Feedback:** a stick figure drawn from the tracked points, so no video is streamed.
 - **Latency setting:** a short "jump on the click" test sets an offset for camera and speaker delay.
@@ -172,6 +176,27 @@ If jumps stay below target after tuning, the game scores them leniently (wider w
 - A Python 3.12 environment managed by `uv`, with `mediapipe`, `opencv-contrib-python` and `numpy`; `torch` and `beat-this` arrive at milestone 2.
 - Two model downloads: the MediaPipe pose model and the `beat_this` checkpoint.
 - Camera permission for Terminal and Godot.
+
+## 3D track
+
+A highway running into the distance, as in Guitar Hero, in place of the flat lane. Built; not yet played by a person. `-- --flat` still shows the flat lane.
+
+### Choices
+
+- **Real 3D**, drawn in the window itself behind the 2D score, verdicts and stick figure, so it is sharp at full resolution. It takes the `events` the flat track was given, so judging, timing and hands-free controls did not change.
+- **One lane**, to keep the eyes on one spot.
+- **Notes stand upright**, facing the camera: shapes lying flat on the highway would be squashed by perspective and hard to read from 3 m.
+- Position comes from the song clock: distance to the hit line is `(t - now) * speed`.
+- Bright unshaded materials, with no reliance on screen effects such as glow.
+- A chart's `bars`, when each bar starts, draws the lines across the highway: wide on the bar, thin on the beats between.
+
+### Still to check
+
+| What | How |
+|---|---|
+| Jump, squat and "still" told apart at 3 m; the far notes are small | Play a song |
+| Frame rates with the camera running | Play a song, then read `tracker.log`. Without the camera the game held more than 60 fps, using about a tenth of one core more than the flat lane |
+| Camera angle and look-ahead (5 s) | Play a song |
 
 ## Not in the first version
 

@@ -19,6 +19,7 @@ def pose_message(seq, points, aspect, captured_at, now, detector):
         "raised": detector.raised,
         "calm": detector.calm,
         "still": detector.still,
+        "running": detector.running,
         "aspect": round(aspect, 4),
         "points": [[round(x, 4), round(y, 4), round(v, 2)] for x, y, v in points],
     }

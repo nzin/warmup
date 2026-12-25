@@ -42,5 +42,5 @@ def frames(fps=30):
     start = time.monotonic()
     while True:
         captured_at = time.monotonic()
-        yield figure(max(captured_at - start - LEAD_S, 0.0)), ASPECT, captured_at
+        yield figure(max(captured_at - start - LEAD_S, 0.0)), ASPECT, captured_at, []  # no 3D
         time.sleep(1 / fps)

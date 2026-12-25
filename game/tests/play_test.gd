@@ -37,8 +37,60 @@ func _tap(key: Key) -> void:
 	await process_frame
 
 
+## A menu line as it reads: "Level     < hard >", with the arrows when they show.
+func _line(row: int) -> String:
+	var title: String = _game._names[row].text
+	if not _game._values.has(row):
+		return title
+	var value: String = _game._values[row].text
+	var arrows: bool = _game._arrows[row][0].self_modulate.a > 0.0
+	return "%s     %s" % [title, "< %s >" % value if arrows else value]
+
+
+## Where the names of the menu end, and where its values start.
+func _columns() -> Array:
+	var ends := {}
+	var starts := {}
+	for row: int in _game._values:
+		var title: Label = _game._names[row]
+		ends[roundi(title.global_position.x + title.size.x)] = true
+		starts[roundi(_game._values[row].global_position.x)] = true
+	return [ends.keys(), starts.keys()]
+
+
 func _wait(seconds: float) -> void:
 	await create_timer(seconds).timeout
+
+
+func _hold_run_key(pressed: bool) -> void:
+	var event := InputEventKey.new()
+	event.keycode = Game.RUN_KEY
+	event.physical_keycode = Game.RUN_KEY
+	event.pressed = pressed
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+
+
+## The new moves with keys: the song's own are swapped for a few that are due at once.
+func _punch_and_run() -> void:
+	var own: Game.Judge = _game._judge
+	var start: float = _game._clock.time() + 0.5
+	var events: Array[Dictionary] = [{"t": start, "move": "punch_left", "dur": 0.0},
+		{"t": start + 0.6, "move": "punch_right", "dur": 0.0}, {"t": start + 1.2, "move": "run", "dur": 2.0}]
+	_game._judge = Game.Judge.new(events)
+	_game._track.events = _game._judge.events
+	for hit: Array in [[start, KEY_LEFT], [start + 0.6, KEY_RIGHT]]:
+		while _game._clock.time() < hit[0]:
+			await process_frame
+		await _tap(hit[1])
+	_hold_run_key(true)
+	while _game._clock.time() < start + 3.4:
+		await process_frame
+	_hold_run_key(false)
+	var verdicts := _game._judge.events.map(func(event: Dictionary) -> String: return event.verdict)
+	_check(verdicts == ["Perfect", "Perfect", "Perfect"], "left, right and R held: punches and a run, got %s" % [verdicts])
+	_game._judge = own
+	_game._track.events = own.events
 
 
 func _run() -> void:
@@ -48,18 +100,48 @@ func _run() -> void:
 	if _game._songs.size() < 2:
 		return _end()
 
+	_check(_game._row == Game.Row.START and _line(Game.Row.START) == "> Start <", "on Start")
 	await _tap(KEY_RIGHT)
-	_check(_game._difficulty == 2, "right arrow: harder")
+	_check(_game._difficulty == 1 and _game._music == 0, "left and right do nothing there")
+	var columns := _columns()
+	_check(columns[0].size() == 1 and columns[1].size() == 1, "names and values in two columns, got %s" % [columns])
+	_check(columns[1][0] == columns[0][0] + Game.COLUMN_GAP + Game.ARROW_W, "with one gap between them, got %s" % [columns])
+	await _tap(KEY_DOWN)
+	_check(_columns() == columns, "which stay put when the arrows show")
+	await _tap(KEY_RIGHT)
+	_check(_game._difficulty == 2 and _line(Game.Row.LEVEL) == "Level     < hard >", "level, right: harder")
 	await _tap(KEY_LEFT)
 	await _tap(KEY_DOWN)
-	_check(_game._selected == 1, "down arrow: next song")
-	await _tap(KEY_UP)
+	await _tap(KEY_RIGHT)
+	_check(_game._music == 1 and _game._songs[1].title in _line(Game.Row.MUSIC), "music, right: next song")
+	await _tap(KEY_LEFT)
+	await _tap(KEY_LEFT)
+	_check(_game._music == _game._songs.size() - 1, "left from the first song: the last")
+	await _tap(KEY_RIGHT)
+	await _tap(KEY_DOWN)
+	await _tap(KEY_RIGHT)
+	_check(_line(Game.Row.LANGUAGE) == "Langue     < Français >", "language: French, got " + _line(Game.Row.LANGUAGE))
+	_check(_columns() == columns, "and with longer words, %s" % [_columns()])
+	_check(_game._heading.text == "BOUGES TON POPOTIN" and root.title == "Bouges ton popotin",
+		"the game's French name, got %s / %s" % [_game._heading.text, root.title])
+	_check(_line(Game.Row.START) == "Commencer" and _line(Game.Row.LEVEL) == "Niveau     moyen", "all the menu in it")
+	var config := ConfigFile.new()
+	config.load(_game.settings_path)
+	_check(config.get_value("game", "language", "") == "fr", "which is remembered")
+	_check(config.get_value("game", "song", "") == _game._songs[0].name, "as is the song")
+	await _tap(KEY_RIGHT)
+	_check(_line(Game.Row.LANGUAGE) == "Idioma     < Español >", "then Spanish")
+	await _tap(KEY_RIGHT)
+	_check(_line(Game.Row.LANGUAGE) == "Language     < English >", "then English again")
+	_check(_game._heading.text == "SHAKE YOUR BOOTY", "under its English name")
+	for step in 3:
+		await _tap(KEY_UP)
 	await _tap(KEY_ENTER)
-	_check(_game._state == "play", "enter: play")
+	_check(_game._state == "play", "enter on Start: play")
 
 	var due: Dictionary = {}
 	for event: Dictionary in _game._judge.events:
-		if event.move != "still":
+		if event.move == "jump" or event.move == "squat":
 			due = event
 			break
 	var key: Key = KEY_UP if due.move == "jump" else KEY_DOWN
@@ -67,6 +149,7 @@ func _run() -> void:
 		await process_frame
 	await _tap(key)
 	_check(due.verdict == "Perfect", "arrow on time is perfect, got '%s'" % due.verdict)
+	await _punch_and_run()
 
 	await _tap(KEY_SPACE)
 	var frozen: float = _game._clock.time()
@@ -89,10 +172,10 @@ func _run() -> void:
 	var last: int = 0
 	while last + 1 < _game._songs.size() and _game._songs[last + 1].in_mix:
 		last += 1
-	_game._selected = last
+	_game._music = last
 	await _tap(KEY_ENTER)
 	for event: Dictionary in _game._judge.events:
-		if event.move != "still":
+		if event.move == "jump" or event.move == "squat":
 			due = event
 			break
 	while _game._clock.time() < due.t:
@@ -104,11 +187,11 @@ func _run() -> void:
 	await _tap(KEY_ENTER)
 	_check(_game._state == "menu", "enter: back to the menu")
 
-	_game._selected = 0
+	_check(_game._row == Game.Row.START and _game._music == last, "back on Start, the same song chosen")
 	await _tap(KEY_UP)
-	_check(_game._selected == _game._songs.size(), "up from the first song: Quit")
+	_check(_game._row == Game.Row.EXIT, "up from Start: Exit")
 	await _tap(KEY_ENTER)
-	_check(_quits == 1, "enter on Quit quits")
+	_check(_quits == 1, "enter on Exit quits")
 	_end()
 
 

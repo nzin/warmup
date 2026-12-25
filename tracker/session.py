@@ -5,7 +5,11 @@ Each call carries a label that is saved with the recording, so that it can be sc
 
 import random
 
-JUMPS = SQUATS = 20
+JUMPS = SQUATS = 10
+PUNCHES = 12  # with each arm
+RUNS = 5
+RUN_S = 8.0
+SENTENCES = {"jump": "Jump!", "squat": "Squat!", "punch_left": "Left!", "punch_right": "Right!"}
 HINT_EVERY_S = 8.0
 HINTS = {
     "no_one": "Stand in front of the camera.",
@@ -18,15 +22,18 @@ HINTS = {
 def script(seed=1):
     """(label, sentence, seconds before the next call)."""
     moves = ["jump"] * JUMPS + ["squat"] * SQUATS
+    moves += ["punch_left", "punch_right"] * PUNCHES
     random.Random(seed).shuffle(moves)
-    calls = [(None, "Ready. One move for each call.", 4.0)]
-    calls += [(move, f"{move.capitalize()}!", 3.5) for move in moves]
+    calls = [(None, "Ready. One move for each call. Left and right mean punch.", 6.0)]
+    calls += [(move, SENTENCES[move], 3.0) for move in moves]
+    calls += [("run", "Run on the spot!", RUN_S), ("run_end", "Stop.", 4.0)] * RUNS
     calls += [("still_start", "Now stand still.", 30.0), ("still_end", "Good.", 4.0)]
     for label, sentence in (
         ("toes", "Rise on your toes."),
         ("bend", "Bend over."),
         ("arms", "Raise both arms."),
         ("step", "Step forward, then back."),
+        ("face", "Touch your face."),
     ):
         calls += [(f"decoy:{label}", sentence, 5.0)] * 3
     calls.append(("end", "All done. Thank you.", 3.0))

@@ -75,7 +75,7 @@ def main():
             print(f"Kept {path}: it may be edited by hand. --force replaces it.")
             continue
         events = make_events(beats, downbeats, loud, difficulty, args.seed)
-        path.write_text(dumps(home_relative(song), events), encoding="utf-8")
+        path.write_text(dumps(home_relative(song), events, bars=downbeats), encoding="utf-8")
         counts = Counter(event["move"] for event in events)
         print(f"{path}: {dict(sorted(counts.items()))}")
 
