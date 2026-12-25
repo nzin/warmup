@@ -72,6 +72,8 @@ Make each move as its shape reaches the white line:
 
 For a punch, start with your fists low in front of you or by your shoulders, then send one quickly towards the camera at shoulder height, and bring it back. Run with a bounce: the camera reads it from your shoulders and hips. Jumps, squats and punches are perfect within 150 ms, good within 350 ms, and a jump may be another 250 ms late, because the camera sees it only once you leave the ground, after your knees have bent; the verdict shows about a second later, because a jump is only sure once you land. A run is scored by how much of it you spent running. On hard, moves come about twice as close together as on medium. If you leave the picture, the music waits for you. The songs of the mix follow one another.
 
+A combo of 5, 10, 20 and 40 moves in a row earns a message, louder each time: from 20 the background flashes to the beat, and 40 brings confetti and a mirror ball. Past 40 there is one every 20 moves, and losing a combo of 10 or more gets a "Keep going!".
+
 **To stop,** hold both hands up for 3 s during a song. The results show each song played, how many moves were perfect, good and missed, and the share you hit of each kind. They also come up after the last song of the mix. Raise both hands to get back to the menu.
 
 On the keyboard, Space pauses, N skips to the next song, and Escape goes back to the menu without results. K switches to playing with keys: Up for a jump, Down for a squat, Left and Right for punches, R held down to run. `-- --keyboard` leaves the camera off altogether, and `-- --flat` brings back the flat track. Cmd+Q quits from any screen.

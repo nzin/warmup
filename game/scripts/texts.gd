@@ -40,6 +40,14 @@ const WORDS := {
 	"Could not load %s": ["Impossible de charger %s", "No se ha podido cargar %s"],
 
 	# Before and during a song
+	# What a long combo earns
+	"Warming up!": ["Ça chauffe !", "¡Calentando!"],
+	"Shake it!": ["Remue-toi !", "¡Muévelo!"],
+	"Booty on fire!": ["Popotin en feu !", "¡Trasero en llamas!"],
+	"Crossfit legend!": ["Légende du CrossFit !", "¡Leyenda del CrossFit!"],
+	"Unstoppable! ×%d": ["Inarrêtable ! ×%d", "¡Imparable! ×%d"],
+	"Keep going!": ["On continue !", "¡No pares!"],
+
 	"Ready!": ["Prêt !", "¡Listo!"],
 	"JUMP": ["SAUTE", "SALTA"],
 	"SQUAT": ["SQUAT", "AGÁCHATE"],

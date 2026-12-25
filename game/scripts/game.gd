@@ -31,6 +31,7 @@ const Texts := preload("res://scripts/texts.gd")
 const Backdrop := preload("res://scripts/backdrop.gd")
 const Style := preload("res://scripts/style.gd")
 const PoseCard := preload("res://scripts/pose_card.gd")
+const Cheer := preload("res://scripts/cheer.gd")
 
 const KEYS := {KEY_UP: "jump", KEY_DOWN: "squat", KEY_LEFT: "punch_left", KEY_RIGHT: "punch_right"}
 const RUN_KEY := KEY_R  # held down to run
@@ -55,6 +56,7 @@ const HIGHLIGHT_W := 780  # of the box behind the chosen menu line
 const NEXT_S := 2.5  # the card shows a move this long before it is due
 const DUE_S := 0.35  # and lights up this long before
 const COMBO_FROM := 3  # hits in a row before they are counted on screen
+const PARTY_S := 4.0  # the background flashes this long for a big combo
 
 enum Row { START, PLAYERS, LEVEL, MUSIC, LANGUAGE, EXIT }  # the menu's lines
 
@@ -93,6 +95,7 @@ var _menu_camera := ""  # what the menu last showed of the camera
 
 var _tracks: Array[Node] = []  # HighwayViews, or TrackViews with --flat
 var _backdrop := Backdrop.new()
+var _cheer := Cheer.new()  # what a long combo earns
 var _highlight := Panel.new()  # behind the chosen menu line
 var _progress_track := ColorRect.new()
 var _next_cards: Array[PoseCard] = []  # the move to make next
@@ -235,6 +238,7 @@ func _build_screen() -> void:
 		_verdicts.append(verdict)
 		add_child(verdict)
 	_build_cards()
+	add_child(_cheer)
 	Style.headline(_message, 64)
 	_message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_message.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -420,6 +424,9 @@ func _set_state(state: String) -> void:
 		for control: Control in [_verdicts[player], _combo_boxes[player], _next_cards[player]]:
 			control.visible = false  # shown when there is something to say
 	_how_to.visible = state == "ready"
+	if not on_track:  # between two songs of the mix, let it finish
+		_cheer.clear()
+		_backdrop.party(0.0)
 	var lift := TWO_HINT_PX if _lanes == 2 else 0  # the hint takes a second line
 	_how_to.offset_top = -274 - lift
 	_how_to.offset_bottom = -82 - lift
@@ -642,8 +649,11 @@ func _show_scores() -> void:
 func _show_verdict(player: int, verdict: String) -> void:
 	if verdict == "":
 		return
-	_combos[player] = 0 if verdict == "Miss" else _combos[player] + 1
+	var before: int = _combos[player]
+	_combos[player] = 0 if verdict == "Miss" else before + 1
 	_flash_badge(player, tr(verdict), VERDICT_COLORS[verdict])
+	if _cheer.follow(player, before, _combos[player], _lanes) >= 3:
+		_backdrop.party(PARTY_S)
 	_show_scores()
 
 

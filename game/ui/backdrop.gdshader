@@ -5,6 +5,8 @@ shader_type canvas_item;
 uniform float horizon = 0.25;
 uniform float aspect = 1.6;
 uniform float pulse = 0.0; // 1 on a beat, fading
+uniform float party = 0.0; // 1 while a big combo is celebrated
+uniform vec3 party_color : source_color = vec3(0.86, 0.15, 0.47);
 
 float hash(float n) {
 	return fract(sin(n * 91.3458) * 47453.5453);
@@ -55,6 +57,8 @@ void fragment() {
 		float along = grid_line(depth * 4.0 + TIME * 0.35);
 		color += vec3(0.45, 0.35, 0.95) * (0.075 + 0.03 * pulse) * max(across, along) * smoothstep(0.015, 0.22, uv.y - horizon);
 	}
+
+	color += party_color * party * (0.07 + 0.2 * pulse);
 
 	vec2 off = uv - 0.5;
 	color *= 1.0 - 0.55 * dot(off, off);

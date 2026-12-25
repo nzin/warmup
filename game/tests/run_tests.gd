@@ -10,6 +10,7 @@ const HighwayView := preload("res://scripts/highway_view.gd")
 const CameraPlayer := preload("res://scripts/camera_player.gd")
 const Texts := preload("res://scripts/texts.gd")
 const SongClock := preload("res://scripts/song_clock.gd")
+const Cheer := preload("res://scripts/cheer.gd")
 
 var _failures := 0
 var _checks := 0
@@ -17,7 +18,7 @@ var _checks := 0
 
 func _init() -> void:
 	for test: Callable in [_hits_and_misses, _punches_and_runs, _waits_for_the_camera,
-			_jumps_have_a_wind_up,
+			_jumps_have_a_wind_up, _combo_milestones,
 			_timing_test, _hand_holds, _results, _reads_a_chart, _rejects_bad_charts,
 			_highway_places_moves, _highway_shows_verdicts, _highway_bar_lines,
 			_every_text_is_translated, _translated,
@@ -92,6 +93,21 @@ func _jumps_have_a_wind_up() -> void:
 	_check(is_equal_approx(judge.lateness("jump", 16.62), 0.62), "how late, got %f" % judge.lateness("jump", 16.62))
 	_check(judge.update(19.5) == ["Miss", "Miss"], "the squat and the third jump")
 	_check(judge.update(19.65) == ["Miss"], "the last waits as long as its wind-up allows")
+
+
+func _combo_milestones() -> void:
+	var reached := range(1, 101).filter(func(combo: int) -> bool: return Cheer.level_for(combo) > 0)
+	_check(reached == [5, 10, 20, 40, 60, 80, 100], "milestones, got %s" % [reached])
+	_check(reached.map(Cheer.level_for) == [1, 2, 3, 4, 3, 3, 3], "louder up to 40")
+	var cheer := Cheer.new()
+	Texts.install()
+	TranslationServer.set_locale("en")
+	_check(cheer.words(40) == "Crossfit legend!", "at 40")
+	_check(cheer.words(60) == "Unstoppable! ×60", "and after it")
+	TranslationServer.set_locale("fr")
+	_check(cheer.words(20) == "Popotin en feu !", "in French")
+	TranslationServer.set_locale("en")
+	cheer.free()
 
 
 func _timing_test() -> void:

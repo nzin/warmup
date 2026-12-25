@@ -93,6 +93,26 @@ func _punch_and_run() -> void:
 	_game._tracks[0].events = own.events
 
 
+## Messages at the milestones of a combo, set up by hand rather than played.
+func _long_combo() -> void:
+	_game._combos[0] = 3
+	_game._show_verdict(0, "Good")
+	_check(_game._cheer.said(0) == "", "nothing at 4")
+	_game._show_verdict(0, "Perfect")
+	_check(_game._cheer.said(0) == "WARMING UP!", "at 5, got " + _game._cheer.said(0))
+	_game._combos[0] = 39
+	_game._show_verdict(0, "Good")
+	_check(_game._cheer.said(0) == "CROSSFIT LEGEND!", "at 40, got " + _game._cheer.said(0))
+	await _wait(3.0)
+	_check(_game._cheer.said(0) == "" and _game._cheer.get_child_count() == 0, "gone when its time is up")
+	_game._combos[0] = 9
+	_game._show_verdict(0, "Miss")
+	_check(_game._cheer.said(0) == "", "a short combo lost: nothing")
+	_game._combos[0] = 10
+	_game._show_verdict(0, "Miss")
+	_check(_game._cheer.said(0) == "KEEP GOING!", "a long one lost, got " + _game._cheer.said(0))
+
+
 func _run() -> void:
 	await process_frame
 	await process_frame
@@ -152,6 +172,7 @@ func _run() -> void:
 	await _tap(key)
 	_check(due.verdict == "Perfect", "arrow on time is perfect, got '%s'" % due.verdict)
 	await _punch_and_run()
+	await _long_combo()
 
 	await _tap(KEY_SPACE)
 	var frozen: float = _game._clock.time()
@@ -167,8 +188,11 @@ func _run() -> void:
 	_check(_game._state == "play" and _game._selected == 1, "the next song of the mix follows")
 	_check(_game._clock.time() < 1.0, "from its beginning")
 
+	_game._combos[0] = 19
+	_game._show_verdict(0, "Perfect")
 	await _tap(KEY_ESCAPE)
 	_check(_game._state == "menu", "escape: back to the menu")
+	_check(_game._cheer.said(0) == "", "with no message left over")
 
 	# The last song of the mix, skipped after one hit, ends in the results.
 	var last: int = 0
@@ -238,6 +262,11 @@ func _two_players() -> void:
 	await _tap_at(KEY_W if due.move == "jump" else KEY_S)
 	_check(due.verdict == "Perfect" and second.verdict == "", "the first one's key is theirs alone, got '%s' '%s'" % [
 		due.verdict, second.verdict])
+	_game._combos = [4, 9]
+	_game._show_verdict(0, "Perfect")
+	_game._show_verdict(1, "Perfect")
+	_check(_game._cheer.said(0) == "WARMING UP!" and _game._cheer.said(1) == "SHAKE IT!",
+		"a message each, got %s / %s" % [_game._cheer.said(0), _game._cheer.said(1)])
 	await _tap(KEY_UP if due.move == "jump" else KEY_DOWN)
 	_check(second.verdict != "", "the arrows are the second's")
 
