@@ -63,8 +63,6 @@ class Settings:
 
     still_window_s: float = 0.3
     still_speed: float = 0.25  # torso lengths per second
-    still_band: float = 0.15
-    still_hold_s: float = 1.0
 
     adapt_range: float = 0.3
     adapt_s: float = 2.0
@@ -151,14 +149,11 @@ class Detector:
         self.baseline = None
         self.motion = 0.0
         self.running = False
-        self.calm = False  # standing and not moving, right now
-        self.still = False  # calm for a while
         self._samples = []
         self._smooth = None
         self._last_t = None
         self._last_seen = 0.0
         self._history = deque()
-        self._still_since = None
         self._clear_moves()
 
     def _clear_moves(self):
@@ -207,15 +202,13 @@ class Detector:
         self._measure_motion(t, points, aspect)
         moves = self._moves(t, self._smooth) + self._punches(t, points, world)
         self._bounce(t, self._smooth)
-        self._judge_stillness(t, self._smooth)
         self._adapt(dt, self._smooth)
         return moves
 
     def _lose_sight(self, t):
         self._clear_moves()
         self._history.clear()
-        self._smooth = self._last_t = self._still_since = None
-        self.calm = self.still = False
+        self._smooth = self._last_t = None
         if self.baseline is None:
             self.phase, self.progress = "framing", 0.0
             self._samples.clear()
@@ -370,17 +363,6 @@ class Detector:
             return
         distance = sum(math.dist(now[i], then[i]) for i in shared) / len(shared)
         self.motion = distance / self.baseline.torso / (t - then_t)
-
-    def _judge_stillness(self, t, body):
-        s = self.settings
-        standing = all(abs(height) < s.still_band for height in self._heights(body))
-        # A steady bounce can look like no motion over the window: running is never calm.
-        self.calm = standing and self.motion < s.still_speed and not self.running
-        if not self.calm:
-            self._still_since = None
-        elif self._still_since is None:
-            self._still_since = t
-        self.still = self._still_since is not None and t - self._still_since >= s.still_hold_s
 
     def _adapt(self, dt, body):
         """Follow a player who drifts, but only while quiet and near standing height."""

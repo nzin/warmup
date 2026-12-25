@@ -477,7 +477,6 @@ func _start_song() -> void:
 		_draw_menu()
 		return
 	_judge = Judge.new(chart.events)
-	_judge.watched = _by_camera
 	_judge.late_s = LATE_S if _by_camera else 0.0
 	_begin_track("%s   %s" % [song.title, tr(difficulty)], stream, chart.bars)
 	_show_score()
@@ -576,7 +575,7 @@ func _process(delta: float) -> void:
 			if event.verdict == "" and event.move not in Chart.HELD:
 				_show_verdict(_judge.press(event.move, t))
 	if not _by_camera and not _clock.is_paused():
-		_judge.watch(t, false, _autoplay or Input.is_physical_key_pressed(RUN_KEY))
+		_judge.watch(t, _autoplay or Input.is_physical_key_pressed(RUN_KEY))
 	if not _timing:
 		for verdict in _judge.update(t):
 			_show_verdict(verdict)
@@ -684,7 +683,6 @@ func _use_keyboard() -> void:
 	if _state == "ready":
 		_start_song()
 		return
-	_judge.watched = false
 	_judge.late_s = 0.0
 	_figure.visible = false
 	if _lost:
@@ -706,7 +704,7 @@ func _on_move(move: String, age_s: float) -> void:
 func _on_pose(pose: Dictionary) -> void:
 	_figure.show_pose(pose)
 	if _state == "play" and _by_camera and not _timing and not _clock.is_paused():
-		_judge.watch(_clock.time() - pose.age_ms / 1000.0 - _offset_s, pose.calm, pose.get("running", false))
+		_judge.watch(_clock.time() - pose.age_ms / 1000.0 - _offset_s, pose.get("running", false))
 
 
 func _finish_timing() -> void:

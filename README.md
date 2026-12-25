@@ -68,13 +68,12 @@ Make each move as its shape reaches the white line:
 | Orange glove, on the left | Punch with your left arm, towards the camera |
 | Purple glove, on the right | Punch with your right arm, towards the camera |
 | Teal strip with arrowheads | Run on the spot while it crosses the line |
-| Grey "still" strip | Stand still while it crosses the line |
 
-For a punch, start with your fists low in front of you or by your shoulders, then send one quickly towards the camera at shoulder height, and bring it back. Run with a bounce: the camera reads it from your shoulders and hips. Jumps, squats and punches are perfect within 150 ms, good within 350 ms; the verdict shows about a second later, because a jump is only sure once you land. A strip is scored by how much of it you spent running or still. If you leave the picture, the music waits for you. The songs of the mix follow one another.
+For a punch, start with your fists low in front of you or by your shoulders, then send one quickly towards the camera at shoulder height, and bring it back. Run with a bounce: the camera reads it from your shoulders and hips. Jumps, squats and punches are perfect within 150 ms, good within 350 ms; the verdict shows about a second later, because a jump is only sure once you land. A run is scored by how much of it you spent running. On hard, moves come about twice as close together as on medium. If you leave the picture, the music waits for you. The songs of the mix follow one another.
 
 **To stop,** hold both hands up for 3 s during a song. The results show each song played, how many moves were perfect, good and missed, and the share you hit of each kind. They also come up after the last song of the mix. Raise both hands to get back to the menu.
 
-On the keyboard, Space pauses, N skips to the next song, and Escape goes back to the menu without results. K switches to playing with keys: Up for a jump, Down for a squat, Left and Right for punches, R held down to run, nothing for "still". `-- --keyboard` leaves the camera off altogether, and `-- --flat` brings back the flat track. Cmd+Q quits from any screen.
+On the keyboard, Space pauses, N skips to the next song, and Escape goes back to the menu without results. K switches to playing with keys: Up for a jump, Down for a squat, Left and Right for punches, R held down to run. `-- --keyboard` leaves the camera off altogether, and `-- --flat` brings back the flat track. Cmd+Q quits from any screen.
 
 ### Timing test
 
@@ -86,7 +85,7 @@ Press T in the menu and jump on each of the eight clicks. The game measures how 
 open -n -a Godot --args --path "$PWD/game" -- --tracker
 ```
 
-This screen shows what the tracker detects, without music. Stand so that your shoulders and hips show, with room below your hips to squat, and hold still for 3 s. The figure turns green, and each jump, squat, punch, run or still stance shows as a large symbol. Feet are not needed. The tracker's log is in `~/Library/Application Support/Godot/app_userdata/Warmup/tracker.log`.
+This screen shows what the tracker detects, without music. Stand so that your shoulders and hips show, with room below your hips to squat, and hold still for 3 s. The figure turns green, and each jump, squat, punch or run shows as a large symbol. Feet are not needed. The tracker's log is in `~/Library/Application Support/Godot/app_userdata/Warmup/tracker.log`.
 
 Add `--synthetic` after `--tracker`, or on its own for the game, to use a fake figure instead of the camera.
 
@@ -118,7 +117,7 @@ Then for each song:
 
 This writes an easy, a medium and a hard chart in `charts/`, and a copy of the song with a click on every beat (higher on the first beat of a bar) to check by ear. The clicks file contains the song, so it cannot be written inside the repository. Existing charts are kept unless you add `--force`.
 
-A chart can be edited by hand. Each event is a move, `t` is its time in seconds, and `dur` how long to run or stand still. The moves are `jump`, `squat`, `punch_left`, `punch_right`, `run` and `still`. `offset_s` is added to every `t`: raise it if all moves come early. `bars`, when each bar starts, only draws the lines across the track and may be left out. `~` in `song` is your home folder.
+A chart can be edited by hand. Each event is a move, `t` is its time in seconds, and `dur` how long to run. The moves are `jump`, `squat`, `punch_left`, `punch_right` and `run`. `offset_s` is added to every `t`: raise it if all moves come early. `bars`, when each bar starts, only draws the lines across the track and may be left out. `~` in `song` is your home folder.
 
 If `beat_this` fails, `librosa` is used instead, after `uv sync --group fallback`. It finds beats but not bar starts, so bars are assumed to be 4 beats from the first one.
 

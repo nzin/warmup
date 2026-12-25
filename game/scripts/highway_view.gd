@@ -1,6 +1,6 @@
 extends Node3D
 ## The track in 3D, one lane: moves come down a highway towards the hit line. A move is on
-## the line at its time; the strip of a run or a "still" lies across it for as long as it lasts.
+## the line at its time; the strip of a run lies across it for as long as it lasts.
 ## It draws behind the 2D screen, so nothing opaque may cover the window meanwhile.
 
 const AHEAD_S := 5.0  # how long a move is visible before it is due
@@ -185,14 +185,7 @@ func _build_note(event: Dictionary) -> Dictionary:
 	node.visible = false
 	add_child(node)
 	var note := {"node": node, "parts": [], "strip": null, "label": null, "verdict": ""}
-	if event.move == "still":
-		note.strip = _box(node, Vector3(1.9, 0.08, 1.0), Vector3(0, 0.04, 0), _part(note, Color(color, 0.45)))
-		var bright := color.lightened(0.3)
-		var material := _part(note, bright)
-		for side: float in [-1.0, 1.0]:
-			_box(node, Vector3(0.36, 1.3, 0.3), Vector3(side * 0.36, 0.75, 0), material)
-		note.label = _label(node, words, bright, SIGN_LABEL_AT)
-	elif event.move == "run":
+	if event.move == "run":
 		note.strip = _box(node, Vector3(1.9, 0.08, 1.0), Vector3(0, 0.04, 0), _part(note, Color(color, 0.45)))
 		var bright := color.lightened(0.3)
 		_chevrons(node, _part(note, bright))

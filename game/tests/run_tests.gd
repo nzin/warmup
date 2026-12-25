@@ -16,7 +16,7 @@ var _checks := 0
 
 
 func _init() -> void:
-	for test: Callable in [_hits_and_misses, _still, _punches_and_runs, _waits_for_the_camera, _watched_holds,
+	for test: Callable in [_hits_and_misses, _punches_and_runs, _waits_for_the_camera,
 			_timing_test, _hand_holds, _results, _reads_a_chart, _rejects_bad_charts,
 			_highway_places_moves, _highway_shows_verdicts, _highway_bar_lines,
 			_every_text_is_translated, _translated,
@@ -54,14 +54,6 @@ func _hits_and_misses() -> void:
 	_check(judge.counts == {"Perfect": 1, "Good": 1, "Miss": 2}, "counts")
 
 
-func _still() -> void:
-	var judge := _judge_of([[10.0, "still", 4.0], [16.0, "still", 4.0]])
-	_check(judge.update(13.9).is_empty(), "not settled before the end")
-	_check(judge.update(14.1) == ["Perfect"], "standing still to the end is perfect")
-	_check(judge.press("jump", 17.0) == "Miss", "moving during a hold spoils it")
-	_check(judge.update(21.0).is_empty(), "and it is judged once")
-
-
 func _punches_and_runs() -> void:
 	var judge := _judge_of([[10.0, "punch_left"], [12.0, "punch_right"], [14.0, "run", 4.0], [20.0, "run", 4.0], [26.0, "run", 4.0]])
 	_check(judge.press("punch_right", 10.0) == "", "the other arm is the wrong move")
@@ -69,9 +61,9 @@ func _punches_and_runs() -> void:
 	_check(judge.press("punch_right", 12.2) == "Good", "a right punch")
 	# From 1.2 s in, running for all, half and none of ten looks.
 	for hold: Array in [[14.0, 10], [20.0, 5], [26.0, 0]]:
-		judge.watch(hold[0] + 0.8, true, false)  # not up to speed yet: not counted
+		judge.watch(hold[0] + 0.8, false)  # not up to speed yet: not counted
 		for look in 10:
-			judge.watch(hold[0] + 1.3 + look * 0.25, false, look < hold[1])
+			judge.watch(hold[0] + 1.3 + look * 0.25, look < hold[1])
 	_check(judge.update(17.0).is_empty(), "a run is judged at its end")
 	_check(judge.update(40.0) == ["Perfect", "Good", "Miss"], "by the share of it spent running")
 	_check(judge.by_move().run == {"hit": 2, "of": 3}, "runs counted")
@@ -81,23 +73,10 @@ func _punches_and_runs() -> void:
 
 func _waits_for_the_camera() -> void:
 	var judge := _judge_of([[10.0, "jump"], [12.0, "squat"]])
-	judge.watched = true
 	judge.late_s = 1.0
 	_check(judge.update(11.3).is_empty(), "no miss while a report may still come")
 	_check(judge.press("jump", 10.05) == "Perfect", "a late report, dated when the move was made")
 	_check(judge.update(13.4) == ["Miss"], "a miss once it cannot come")
-
-
-func _watched_holds() -> void:
-	var judge := _judge_of([[10.0, "still", 4.0], [20.0, "still", 4.0], [30.0, "still", 4.0], [40.0, "still", 4.0]])
-	judge.watched = true
-	# From half a second in, calm for all, 70 %, 30 % and none of ten looks.
-	for hold: Array in [[10.0, 10], [20.0, 7], [30.0, 3]]:
-		judge.watch(hold[0] + 0.2, false)  # still settling: not counted
-		for look in 10:
-			judge.watch(hold[0] + 0.6 + look * 0.3, look < hold[1])
-	_check(judge.press("jump", 11.0) == "", "a jump does not decide a watched hold")
-	_check(judge.update(50.0) == ["Perfect", "Good", "Miss", "Miss"], "scored by the share held")
 
 
 func _timing_test() -> void:
@@ -140,14 +119,15 @@ func _hand_holds() -> void:
 
 
 func _results() -> void:
-	var judge := _judge_of([[10.0, "jump"], [12.0, "squat"], [14.0, "still", 2.0], [20.0, "jump"]])
+	var judge := _judge_of([[10.0, "jump"], [12.0, "squat"], [14.0, "run", 2.0], [20.0, "jump"]])
 	judge.press("jump", 10.0)
+	judge.watch(15.5, true)
 	judge.update(17.0)
 	var moves := judge.by_move()
 	_check(moves.jump == {"hit": 1, "of": 1}, "moves not yet judged are left out")
-	_check(moves.squat == {"hit": 0, "of": 1} and moves.still == {"hit": 1, "of": 1}, "by move")
+	_check(moves.squat == {"hit": 0, "of": 1} and moves.run == {"hit": 1, "of": 1}, "by move")
 	var results: Array[Dictionary] = [{"moves": moves}, {"moves": moves}]
-	_check(ResultsView.summary(results) == "Hit 67%     Jumps 2/2     Squats 0/2     Still 2/2", "summary")
+	_check(ResultsView.summary(results) == "Hit 67%     Jumps 2/2     Squats 0/2     Run 2/2", "summary")
 
 
 func _write(text: String) -> String:
@@ -160,7 +140,7 @@ func _write(text: String) -> String:
 
 func _reads_a_chart() -> void:
 	var chart := Chart.read(_write('{"song": "~/a.mp3", "offset_s": 0.5, "events": ['
-		+ '{"t": 8, "move": "still", "dur": 4}, {"t": 4, "move": "jump"}]}'))
+		+ '{"t": 8, "move": "run", "dur": 4}, {"t": 4, "move": "jump"}]}'))
 	_check(chart.song == OS.get_environment("HOME").path_join("a.mp3"), "~ is the home folder")
 	_check(chart.events[0] == {"t": 4.5, "move": "jump", "dur": 0.0}, "sorted, offset added")
 	_check(chart.events[1].dur == 4.0, "a hold keeps its length")
@@ -182,7 +162,7 @@ func _highway_of(judge: Judge) -> HighwayView:
 
 
 func _highway_places_moves() -> void:
-	var highway := _highway_of(_judge_of([[10.0, "jump"], [12.0, "still", 2.0]]))
+	var highway := _highway_of(_judge_of([[10.0, "jump"], [12.0, "run", 2.0]]))
 	var jump: Node3D = highway._notes[0].node
 	var hold: Node3D = highway._notes[1].node
 	highway.show_time(4.0)
@@ -271,7 +251,7 @@ func _translated() -> void:
 	TranslationServer.set_locale("fr")
 	var pose := {"found": true, "phase": "calibrating", "visible": true, "framing": "ok", "progress": 0.4}
 	_check(CameraPlayer.say(CameraPlayer.advice(pose)) == "Ne bouge plus... 40%", "camera advice in French")
-	var moves := {"jump": {"hit": 1, "of": 2}, "squat": {"hit": 0, "of": 0}, "still": {"hit": 0, "of": 0}}
+	var moves := {"jump": {"hit": 1, "of": 2}, "squat": {"hit": 0, "of": 0}, "run": {"hit": 0, "of": 0}}
 	var results: Array[Dictionary] = [{"moves": moves}]
 	_check(ResultsView.summary(results) == "Réussite 50%     Sauts 1/2", "results in French")
 	TranslationServer.set_locale("es")

@@ -4,7 +4,7 @@ extends CenterContainer
 const Style := preload("res://scripts/style.gd")
 const FONT_SIZE := 26
 const GROUPS := {"Jumps": ["jump"], "Squats": ["squat"], "Punches": ["punch_left", "punch_right"],
-	"Run": ["run"], "Still": ["still"]}  # the counts shown, and the moves in each
+	"Run": ["run"]}  # the counts shown, and the moves in each
 
 var _grid := GridContainer.new()
 var _summary := Label.new()
@@ -55,7 +55,7 @@ func show_results(results: Array[Dictionary]) -> void:
 	_summary.text = "     ".join(items)
 
 
-## "Hit 87%     Jumps 40/45     Squats 30/33     Still 10/10"
+## "Hit 87%     Jumps 40/45     Squats 30/33     Run 10/10"
 static func summary(results: Array[Dictionary]) -> String:
 	var parts: PackedStringArray = []
 	var hit := 0

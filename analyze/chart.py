@@ -1,6 +1,6 @@
 """Turns bar starts and loudness into moves. Pure logic: no audio and no model.
 
-Every move starts on a bar start. An event plays at `t + offset_s` seconds into the song.
+Every move starts on a bar start, or on a half bar where the difficulty allows it. An event plays at `t + offset_s` seconds into the song.
 """
 
 import json
@@ -10,32 +10,35 @@ from dataclasses import dataclass
 from statistics import median
 
 LEAD_IN_S = 1.8  # nothing earlier: the first move is on the first bar from here
-INTRO_S = 30.0  # only stand still and slow squats until then
-ROUND = ("jump", "punch", "run", "still")  # what loud parts take turns at
-HELD = ("still", "run")  # these last a while
+INTRO_S = 30.0  # only squats until then
+ROUND = ("jump", "punch", "run")  # what loud parts take turns at
+HELD = ("run",)  # these last a while
 MIN_GAP_BEATS = 2
 # The detector takes a squat followed by a jump within 0.6 s for the jump's knee bend,
-# and ignores squats for 0.5 s after a landing.
-MIN_GAP_S = 1.0
+# and ignores squats for 0.5 s after a landing. Going from one to the other takes longer.
+SWITCH_GAP_S = 1.5
 MIN_SECTION_BARS = 4
 BAR_BEATS = 4
 
 
 @dataclass(frozen=True)
 class Difficulty:
-    intro_squat_bars: int
-    squat_bars: tuple  # bars from one squat to the next in quiet parts, picked at random
-    jump_bars: tuple  # the same for jumps in loud parts
+    """Moves are placed on steps: whole bars, or half bars."""
+
+    steps_per_bar: int
+    min_gap_s: float  # from the end of a move to the next
+    intro_squat_steps: int
+    squat_steps: tuple  # steps from one squat to the next in quiet parts, picked at random
+    jump_steps: tuple  # the same for jumps in loud parts
     jumps_in_a_row: int
-    punches_in_a_row: int  # left and right taking turns
+    punches_in_a_row: int  # left and right taking turns, one a step
     run_bars: int
-    still_bars: int
 
 
 DIFFICULTIES = {
-    "easy": Difficulty(4, (4,), (2,), 3, 4, 2, 2),
-    "medium": Difficulty(2, (2,), (1, 2), 4, 6, 4, 2),
-    "hard": Difficulty(2, (1, 2), (1,), 4, 8, 4, 1),
+    "easy": Difficulty(1, 1.0, 4, (4,), (2,), 3, 4, 2),
+    "medium": Difficulty(1, 1.0, 2, (2,), (1, 2), 4, 6, 4),
+    "hard": Difficulty(2, 0.9, 2, (1, 2), (1,), 4, 8, 4),
 }
 
 
@@ -82,12 +85,27 @@ def loud_bars(levels):
     return loud
 
 
-def _rested(beats, end, t):
+def _rested(beats, end, t, gap_s):
     """Whether a move may start at t after one that ended at `end`."""
     if end is None:
         return True
     between = bisect_right(beats, t + 1e-3) - bisect_right(beats, end + 1e-3)
-    return t - end >= MIN_GAP_S - 1e-6 and between >= MIN_GAP_BEATS
+    return t - end >= gap_s - 1e-6 and between >= MIN_GAP_BEATS
+
+
+def steps(beats, downbeats, per_bar):
+    """(time, bar number) of each place a move may start: bar starts, and half bars if asked."""
+    found = []
+    for bar, start in enumerate(downbeats):
+        found.append((start, bar))
+        if per_bar < 2:
+            continue
+        first = bisect_right(beats, start - 1e-3)
+        stop = downbeats[bar + 1] if bar + 1 < len(downbeats) else float("inf")
+        inside = bisect_right(beats, stop - 1e-3) - first
+        if inside >= BAR_BEATS:  # a short bar has no room in the middle
+            found.append((beats[first + BAR_BEATS // 2], bar))
+    return found
 
 
 def make_events(beats, downbeats, loud, difficulty="medium", seed=1):
@@ -99,51 +117,53 @@ def make_events(beats, downbeats, loud, difficulty="medium", seed=1):
     beats = [round(t, 3) for t in beats]
     downbeats = [round(t, 3) for t in downbeats]
 
+    slots = steps(beats, downbeats, level.steps_per_bar)
     events = []
     end = None  # when the last move is over
+    last_move = None
     part = 0  # of ROUND, for the loud bars
     done = 0  # moves made in that part
-    tired = False  # the last move was a jump: rest before squatting
-    intro_moves = 0
     i = 0
-    while i < len(downbeats):
-        t = downbeats[i]
-        if t < LEAD_IN_S or not _rested(beats, end, t):
+    while i < len(slots):
+        t, bar = slots[i]
+        intro = t < INTRO_S
+        if intro or not loud[bar]:
+            move = "squat"
+        elif ROUND[part] == "punch":
+            move = "punch_right" if done % 2 else "punch_left"
+        else:
+            move = ROUND[part]
+
+        switch = {last_move, move} == {"jump", "squat"}
+        gap = SWITCH_GAP_S if switch else level.min_gap_s
+        if t < LEAD_IN_S or not _rested(beats, end, t, gap):
             i += 1
             continue
 
-        intro = t < INTRO_S
-        if intro:
-            move = "still" if intro_moves % 3 == 2 else "squat"  # start by moving
-            intro_moves += 1
-        elif loud[i]:
-            move = ROUND[part]
-            if move == "punch":
-                move = "punch_right" if done % 2 else "punch_left"
+        if not intro and loud[bar]:
             done += 1
             wanted = {"jump": level.jumps_in_a_row, "punch": level.punches_in_a_row}
             if done >= wanted.get(ROUND[part], 1):
                 part, done = (part + 1) % len(ROUND), 0
-        else:
-            move = "still" if tired else "squat"  # recover after jumping
 
-        tired = move == "jump"
+        last_move = move
         if move in HELD:
-            last = i + (level.run_bars if move == "run" else level.still_bars)
+            last = bar + level.run_bars
             if last >= len(downbeats):
                 break
             end = downbeats[last]
             events.append({"t": t, "move": move, "dur": round(end - t, 3)})
-            i = last + 1
+            while i < len(slots) and slots[i][0] <= end:
+                i += 1
         else:
             end = t
             events.append({"t": t, "move": move})
             if move == "jump":
-                i += rng.choice(level.jump_bars)
+                i += rng.choice(level.jump_steps)
             elif move == "squat":
-                i += level.intro_squat_bars if intro else rng.choice(level.squat_bars)
+                i += level.intro_squat_steps if intro else rng.choice(level.squat_steps)
             else:
-                i += 1  # a punch every bar
+                i += 1  # a punch every step
     return events
 
 

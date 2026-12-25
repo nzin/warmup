@@ -249,7 +249,6 @@ class RunTest(unittest.TestCase):
     def test_running_is_seen_soon_and_to_the_end(self):
         self.assertGreater(self.run_on_the_spot(4.0), 0.65)
         self.assertTrue(self.player.detector.running)
-        self.assertFalse(self.player.detector.still)
         self.assertEqual(self.player.names(), [])
 
     def test_stopping_ends_it(self):
@@ -345,31 +344,10 @@ class MoveTest(unittest.TestCase):
         self.player.glide(0.15, 0.3, 0.0, pose=nearer)
         self.assertEqual(self.player.names(), [])
 
-    def test_still(self):
-        self.assertTrue(self.player.detector.still)
-        self.player.jump()
-        self.assertFalse(self.player.detector.still)
-        self.player.hold(2.0)
-        self.assertTrue(self.player.detector.still)
-
-    def test_waving_an_arm_is_not_still(self):
-        for i in range(FPS):
-            points = posed()
-            points[15] = (0.58, 0.3 + 0.2 * (i % 10) / 10, 1.0)
-            points[13] = (0.57, 0.3 + 0.2 * (i % 10) / 10, 1.0)
-            self.player.show(points)
-        self.assertFalse(self.player.detector.still)
-
-    def test_calm_at_once_and_not_while_moving(self):
-        self.assertTrue(self.player.detector.calm)
-        self.player.glide(0.5, 0.0, -0.6)
-        self.assertFalse(self.player.detector.calm)
-
     def test_recalibrate_starts_over(self):
         self.player.detector.recalibrate()
         self.player.show(posed())
         self.assertEqual(self.player.detector.phase, "calibrating")
-        self.assertFalse(self.player.detector.calm)
 
     def test_follows_a_player_who_drifts(self):
         self.player.hold(8.0, body(0.12))

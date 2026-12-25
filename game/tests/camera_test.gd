@@ -18,7 +18,6 @@ var _checks := 0
 
 # What the stand-in tracker does.
 var _phase := "ready"
-var _calm := true
 var _raised := "none"
 var _quits := 0
 var _calibrations := 0
@@ -49,7 +48,7 @@ func _process(_delta: float) -> bool:
 			_phase = "calibrating"
 			create_timer(0.5).timeout.connect(func() -> void: _phase = "ready")
 	_send({"type": "pose", "age_ms": 40, "found": true, "visible": true, "framing": "ok",
-		"phase": _phase, "progress": 0.5, "raised": _raised, "calm": _calm and _phase == "ready", "still": _calm,
+		"phase": _phase, "progress": 0.5, "raised": _raised,
 		"aspect": 1.78, "points": []})
 	if _game._state == "play" and not _game._clock.is_paused():
 		var t: float = _game._clock.time()
@@ -115,16 +114,15 @@ func _run() -> void:
 	_check(config.load(_settings) == OK and config.has_section_key("timing", "offset_s"), "and saved")
 	await _tap(KEY_ENTER)
 
-	# A song: the same player makes its first moves and holds still.
+	# A song: the same player makes its first moves.
 	await _tap(KEY_ENTER)
 	_check(await _until(func() -> bool: return _game._state == "play", 5.0), "the song starts")
 	var events: Array = _game._judge.events
-	var asked: Array = events.filter(func(event: Dictionary) -> bool: return event.move != "still").slice(0, 2)
+	var asked: Array = events.slice(0, 2)
 	_plan.assign(asked.map(func(event: Dictionary) -> Dictionary:
 		return {"t": event.t, "move": event.move}))
 	var last: float = asked[-1].t
 	_check(await _until(func() -> bool: return _game._clock.time() > last + 2.0, last + 10.0), "plays on")
-	_check(events[0].move != "still" or events[0].verdict == "Perfect", "stood still: %s" % events[0].verdict)
 	for event: Dictionary in asked:
 		_check(event.verdict == "Perfect", "%s on time, reported late: '%s'" % [event.move, event.verdict])
 
@@ -141,7 +139,7 @@ func _run() -> void:
 	_check(not _game._clock.is_paused() and _game._clock.time() > stopped, "back: plays on")
 
 	await _tap(KEY_K)
-	_check(not _game._by_camera and not _game._judge.watched, "k: keyboard from here on")
+	_check(not _game._by_camera, "k: keyboard from here on")
 	await _tap(KEY_ESCAPE)
 	_check(_game._state == "menu", "escape: menu")
 
@@ -178,7 +176,7 @@ func _hands_only() -> void:
 	await _raise("both")
 	_check(await _until(func() -> bool: return _game._state == "play", 5.0), "both hands: play")
 
-	# Hold still through the first move, then stop with both hands.
+	# Let the first move go by, then stop with both hands.
 	var first: Dictionary = _game._judge.events[0]
 	await _until(func() -> bool: return first.verdict != "", first.t + first.dur + 5.0)
 	await _raise("right", 4.0)

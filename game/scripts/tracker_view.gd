@@ -104,7 +104,6 @@ func _on_status(state: String, detail: String) -> void:
 func _on_pose(pose: Dictionary) -> void:
 	var now := _now()
 	_figure.show_pose(pose)
-	_symbol.set_still(pose.still)
 	_symbol.set_running(pose.get("running", false))
 	_status.text = CameraPlayer.say(CameraPlayer.advice(pose))
 
