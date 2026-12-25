@@ -245,6 +245,11 @@ func _highway_bar_lines() -> void:
 	var lines := highway._lines.map(func(line: Vector2) -> String: return "%.1f%s" % [line.x, "!" if line.y == 1.0 else ""])
 	_check(lines == ["1.0!", "1.5", "2.0", "2.5", "3.0!", "3.5", "4.0!", "4.5", "5.0", "5.5", "6.0!"],
 		"bar starts and the beats between, got %s" % [lines])
+	var floor_node: MeshInstance3D = highway._lane.get_child(0)
+	highway.events = [{"t": 1.0, "move": "squat", "dur": 0.0, "verdict": ""}] as Array[Dictionary]
+	var name_label: Label3D = highway._notes[0].label
+	_check(floor_node.material_override.render_priority < mini(name_label.outline_render_priority,
+		name_label.render_priority), "the floor is not drawn over the names")
 	highway.show_time(3.0)
 	var on_line := highway._line_nodes.filter(func(node: MeshInstance3D) -> bool:
 		return node.visible and is_zero_approx(node.position.z))

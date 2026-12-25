@@ -16,6 +16,8 @@ const SIGN_LABEL_AT := Vector3(2.35, 1.6, 0)  # clear of the stick figure when i
 const Chart := preload("res://scripts/chart.gd")
 const GLOVE_X := 0.9  # punches come down their own side of the lane
 const FOG := Color("1b0f36")  # the backdrop just under its horizon
+# Drawn before every other see-through thing, the outlines of the names (-1) included.
+const FLOOR_PRIORITY := -2
 const Style := preload("res://scripts/style.gd")
 
 var events: Array[Dictionary] = []:  # from the judge, with verdicts
@@ -170,7 +172,11 @@ func _build_stage() -> void:
 func _build_lane() -> void:
 	var long := LENGTH + 12.0
 	var middle := -LENGTH / 2.0 + 6.0
-	_box(_lane, Vector3(WIDTH, 0.05, long), Vector3(0, -0.06, middle), _flat(Color(0.075, 0.07, 0.19, 0.9)))
+	# The floor is a little see-through, so Godot sorts it with the names and lines by how far
+	# their middles are, and would paint it over those further than its own.
+	var floor_material := _flat(Color(0.075, 0.07, 0.19, 0.9))
+	floor_material.render_priority = FLOOR_PRIORITY
+	_box(_lane, Vector3(WIDTH, 0.05, long), Vector3(0, -0.06, middle), floor_material)
 	for side: float in [-1.0, 1.0]:  # neon edges, a different colour each side
 		var edge := Color("38bdf8") if side < 0.0 else Color("e879f9")
 		_box(_lane, Vector3(0.09, 0.14, long), Vector3(side * WIDTH / 2.0, 0.02, middle), _flat(edge))
